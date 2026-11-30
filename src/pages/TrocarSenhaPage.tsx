@@ -23,7 +23,9 @@ import { authService } from '@/services/authService'
 import { Button } from '@/components/Button'
 import { ROLE_HOME_ROUTE } from '@/types/auth'
 
-const TAMANHO_MINIMO_SENHA = 6
+// Mínimo de 8 caracteres (antes 6), definido pela Melissa em 30/11/2026; a regra
+// aparece escrita na tela, logo abaixo do campo "Nova senha".
+const TAMANHO_MINIMO_SENHA = 8
 
 // Ícone de "olho" (mostrar) / "olho cortado" (ocultar) para alternar a
 // visibilidade da senha digitada — SVG inline para não depender de nenhuma
@@ -157,6 +159,9 @@ export function TrocarSenhaPage() {
             disabled={salvando}
             placeholder={`Mínimo ${TAMANHO_MINIMO_SENHA} caracteres`}
           />
+          <p className="-mt-2 font-body text-xs text-ink-soft">
+            A senha deve conter no mínimo {TAMANHO_MINIMO_SENHA} caracteres.
+          </p>
 
           <CampoSenha
             id="confirmar-senha"

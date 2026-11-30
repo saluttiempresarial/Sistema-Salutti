@@ -97,8 +97,8 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
         setErro('Informe a senha temporária do usuário.')
         return
       }
-      if (formData.senhaTemporaria.length < 6) {
-        setErro('A senha precisa ter no mínimo 6 caracteres.')
+      if (formData.senhaTemporaria.length < 8) {
+        setErro('A senha precisa ter no mínimo 8 caracteres.')
         return
       }
       if (formData.confirmarSenha !== formData.senhaTemporaria) {
@@ -284,7 +284,7 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
 
           <p className="mt-3 font-body text-xs text-ink-soft">
             O usuário entra com o e-mail acima e esta senha. Informe a senha a ele por um canal
-            seguro. Mínimo de 6 caracteres.
+            seguro. Mínimo de 8 caracteres.
           </p>
 
           <div className="mt-4 flex justify-end gap-2">

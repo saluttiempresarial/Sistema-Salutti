@@ -114,8 +114,8 @@ export function useFuncionarioForm(
     if (senhaObrigatoria || formData.senhaTemporaria || formData.confirmarSenha) {
       if (!formData.senhaTemporaria) {
         novosErros.senhaTemporaria = 'Campo obrigatório.'
-      } else if (formData.senhaTemporaria.length < 6) {
-        novosErros.senhaTemporaria = 'Mínimo de 6 caracteres.'
+      } else if (formData.senhaTemporaria.length < 8) {
+        novosErros.senhaTemporaria = 'Mínimo de 8 caracteres.'
       }
       if (formData.confirmarSenha !== formData.senhaTemporaria) {
         novosErros.confirmarSenha = 'As senhas não coincidem.'
