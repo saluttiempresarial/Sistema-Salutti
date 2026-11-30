@@ -9,6 +9,7 @@
 // largo) ou a lista de cartões (tablet), ordenadas pelo prazo mais próximo.
 
 import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { licitacaoService } from '@/services/licitacaoService'
 import { TabelaMinhasLicitacoes } from '@/components/dashboard/TabelaMinhasLicitacoes'
@@ -18,6 +19,16 @@ export function LicitacoesPage() {
   const { user } = useAuth()
   const [licitacoes, setLicitacoes] = useState<Licitacao[]>([])
   const [carregando, setCarregando] = useState(true)
+
+  // Atalho dos cartões do Início (30/11/2026): ?decisao=pendente mostra só as
+  // licitações aguardando a decisão do cliente e ?decisao=participar só as que
+  // ele escolheu participar. Sem o parâmetro, a lista segue completa.
+  const [searchParams] = useSearchParams()
+  const parametroDecisao = searchParams.get('decisao')
+  const decisaoFiltrada = parametroDecisao === 'pendente' || parametroDecisao === 'participar' ? parametroDecisao : null
+  const licitacoesVisiveis = decisaoFiltrada
+    ? licitacoes.filter((l) => l.decisaoCliente === decisaoFiltrada)
+    : licitacoes
 
   useEffect(() => {
     if (!user?.clienteId) {
@@ -60,7 +71,22 @@ export function LicitacoesPage() {
         <p className="font-body text-sm text-ink-soft">Todas as licitações atribuídas a você.</p>
       </header>
 
-      <TabelaMinhasLicitacoes licitacoes={licitacoes} carregando={carregando} comFiltro />
+      {decisaoFiltrada && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brass/30 bg-white px-4 py-3 font-body text-sm text-ink shadow-soft">
+          <p>
+            Mostrando apenas:{' '}
+            <span className="font-semibold">
+              {decisaoFiltrada === 'pendente' ? 'Aguardando sua decisão' : 'Participando'}
+            </span>
+            {!carregando && ` (${licitacoesVisiveis.length})`}
+          </p>
+          <Link to="/cliente/licitacoes" className="font-semibold text-forest hover:underline">
+            Ver todas as licitações
+          </Link>
+        </div>
+      )}
+
+      <TabelaMinhasLicitacoes licitacoes={licitacoesVisiveis} carregando={carregando} comFiltro />
     </div>
   )
 }

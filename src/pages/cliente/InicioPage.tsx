@@ -136,6 +136,8 @@ export function InicioPage() {
           }
           icone={<IconeCalendarioRelogio className="h-7 w-7 sm:h-8 sm:w-8" />}
           tom="dourado"
+          // Só vira atalho quando há licitação aguardando decisão (30/11/2026).
+          to={aguardandoDecisao.length > 0 ? '/cliente/licitacoes?decisao=pendente' : undefined}
         />
         <CartaoResumo
           titulo="Participando"
@@ -143,6 +145,8 @@ export function InicioPage() {
           legenda="com participação confirmada"
           icone={<IconeMartelo className="h-7 w-7 sm:h-8 sm:w-8" />}
           tom="azul"
+          // Abre só as licitações em que o cliente confirmou participação (30/11/2026).
+          to={participando.length > 0 ? '/cliente/licitacoes?decisao=participar' : undefined}
         />
       </div>
 
