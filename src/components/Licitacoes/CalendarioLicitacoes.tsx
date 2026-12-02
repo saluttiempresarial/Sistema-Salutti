@@ -95,6 +95,12 @@ interface CalendarioLicitacoesProps {
   mostrarLegenda?: boolean
   /** Nome do evento de prazo nas visões Semana e Dia. Padrão: "Prazo interno". */
   rotuloPrazo?: string
+  /**
+   * Semanas do mês com menos altura (02/12/2026), só no modo `amplo` e na
+   * visão Mês. Padrão: sim, em todas as telas. Passe `compacto={false}` para
+   * voltar à altura anterior (112 px em tela grande).
+   */
+  compacto?: boolean
 }
 
 interface Celula {
@@ -107,6 +113,7 @@ export function CalendarioLicitacoes({
   amplo = false,
   mostrarLegenda = true,
   rotuloPrazo = 'Prazo interno',
+  compacto = true,
 }: CalendarioLicitacoesProps) {
   const [visao, setVisao] = useState<Visao>('mes')
   // Data de referência: o mês exibido (visão Mês), a semana que a contém
@@ -357,7 +364,11 @@ export function CalendarioLicitacoes({
               return (
                 <div
                   key={index}
-                  className={`min-h-[64px] p-1 sm:min-h-[96px] sm:p-2 xl:min-h-[112px] ${celula.foraDoMes ? 'bg-paper/60' : 'bg-white'}`}
+                  className={`${
+                    compacto
+                      ? 'min-h-[56px] p-1 sm:min-h-[72px] sm:p-2 xl:min-h-[80px]'
+                      : 'min-h-[64px] p-1 sm:min-h-[96px] sm:p-2 xl:min-h-[112px]'
+                  } ${celula.foraDoMes ? 'bg-paper/60' : 'bg-white'}`}
                 >
                   <span
                     className={`inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-full px-1 font-body text-xs sm:h-7 sm:min-w-[1.75rem] sm:text-sm ${

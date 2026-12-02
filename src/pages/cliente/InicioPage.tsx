@@ -215,6 +215,7 @@ export function InicioPage() {
             <CalendarioLicitacoes
               licitacoes={noCalendario}
               amplo
+              compacto
               mostrarLegenda={false}
               rotuloPrazo="Data de retorno"
             />
