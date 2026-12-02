@@ -12,7 +12,7 @@ export function RelatoriosPage() {
   return (
     <div className="min-h-screen bg-paper p-8">
       <header className="no-print mb-6">
-        <h1 className="font-display text-2xl text-ink">Relatórios</h1>
+        <h1 className="font-display text-2xl font-semibold text-forest-deep sm:text-3xl">Relatórios</h1>
         <p className="font-body text-sm text-ink-soft">
           Desempenho das suas licitações e disputas. Os filtros valem para todos os gráficos.
         </p>

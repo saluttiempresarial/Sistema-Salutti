@@ -213,7 +213,7 @@ export function IndicadoresPage({ embutido = false }: { embutido?: boolean } = {
   return (
     <div className={embutido ? 'space-y-5' : 'min-h-screen space-y-5 bg-paper p-8'}>
       <header className={embutido ? 'hidden' : undefined}>
-        <h1 className="font-display text-2xl text-ink">Indicadores</h1>
+        <h1 className="font-display text-2xl font-semibold text-forest-deep sm:text-3xl">Indicadores</h1>
         <p className="font-body text-sm text-ink-soft">
           {ehAdmin
             ? 'Desempenho das licitações e disputas. Os filtros valem para todos os gráficos.'

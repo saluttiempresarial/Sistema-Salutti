@@ -210,7 +210,7 @@ export function DisputasPage() {
     <div className="min-h-screen bg-paper p-8">
       <header className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="font-display text-2xl text-ink">Disputas</h1>
+          <h1 className="font-display text-2xl font-semibold text-forest-deep sm:text-3xl">Disputas</h1>
         </div>
         {podeEditar && licitacoesSemDisputa.length > 0 && (
           <select

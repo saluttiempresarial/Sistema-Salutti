@@ -132,7 +132,7 @@ export function ConfiguracoesPage() {
   return (
     <div className="min-h-screen bg-paper p-8">
       <header className="mb-6">
-        <h1 className="font-display text-2xl text-ink">Configurações</h1>
+        <h1 className="font-display text-2xl font-semibold text-forest-deep sm:text-3xl">Configurações</h1>
         <p className="font-body text-sm text-ink-soft">
           Ajustes gerais do sistema — mudanças aqui afetam todo mundo, não só a sua conta.
         </p>

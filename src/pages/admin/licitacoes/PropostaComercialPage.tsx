@@ -503,7 +503,7 @@ export function PropostaComercialPage() {
           >
             ← Voltar para Licitações
           </Link>
-          <h1 className="font-display text-2xl text-ink">
+          <h1 className="font-display text-2xl font-semibold text-forest-deep sm:text-3xl">
             {licitacao ? `Proposta Comercial — ${licitacao.numeroPregao}` : 'Proposta Comercial'}
           </h1>
           {licitacao && <p className="font-body text-sm text-ink-soft">{licitacao.objeto}</p>}
