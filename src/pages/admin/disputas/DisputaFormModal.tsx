@@ -277,9 +277,9 @@ interface DetalheLegado {
 // ---------------------------------------------------------------------------
 const CLASSE_ROTULO = 'font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-soft';
 const CLASSE_CAMPO =
-  'box-border h-11 w-full rounded-md border border-[#C9D3CD] bg-white px-3 text-sm text-ink focus:border-forest focus:outline-none disabled:bg-[#F1F3F1] disabled:text-ink-soft';
+  'box-border h-11 w-full rounded-md border border-ink-soft/25 bg-white px-3 text-sm text-ink focus:border-forest focus:outline-none disabled:bg-paper-2/60 disabled:text-ink-soft';
 const CLASSE_LEITURA =
-  'box-border flex h-11 items-center rounded-md border border-[#C9D3CD] bg-white px-3 text-sm font-semibold text-ink';
+  'box-border flex h-11 items-center rounded-md border border-ink-soft/25 bg-white px-3 text-sm font-semibold text-ink';
 
 function formatarPercentual(valor: number | null, comSinal: boolean): string {
   if (valor == null || !isFinite(valor)) return '—';
@@ -359,9 +359,9 @@ function CartaoResultado({
   const textoVencedorBloqueado = emPrimeiro ? '— (cliente em 1º)' : '— (informe a posição)';
 
   const estiloCard = emPrimeiro
-    ? 'border-[#C9D9CF] bg-[#F7FAF8]'
+    ? 'border-forest/20 bg-forest-mist/40'
     : atrasDoPrimeiro
-      ? 'border-[#E6CFCF] bg-[#FCF8F8]'
+      ? 'border-red-200 bg-red-50/60'
       : dentroDeGrupo
         ? 'border-forest/20 border-l-4 border-l-forest/50 bg-forest-mist/25'
         : 'border-ink-soft/15 bg-white';
@@ -374,12 +374,12 @@ function CartaoResultado({
           {subtitulo && <div className="mt-0.5 text-[13px] text-ink-soft">{subtitulo}</div>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-[#E6EFE9] px-2.5 py-1 text-xs font-semibold text-[#1E4D3A]">
+          <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-semibold text-forest-deep">
             Deságio s/ referência: {formatarPercentual(desagio, false)}
           </span>
           <span
             className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-              mostrarDiferencaVencedor ? 'bg-[#F6E0E0] text-[#8A2323]' : 'bg-[#E6EFE9] text-[#1E4D3A]'
+              mostrarDiferencaVencedor ? 'bg-red-50 text-red-700' : 'bg-forest-mist text-forest-deep'
             }`}
           >
             {mostrarDiferencaVencedor ? 'Diferença p/ vencedor' : 'Acima do mínimo'}:{' '}
@@ -387,10 +387,10 @@ function CartaoResultado({
           </span>
         </div>
         {emPrimeiro && (
-          <span className="rounded-full bg-[#DCEEE3] px-2.5 py-1 text-xs font-bold text-[#1E4D3A]">Cliente em 1º</span>
+          <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-bold text-forest-deep">Cliente em 1º</span>
         )}
         {atrasDoPrimeiro && (
-          <span className="rounded-full bg-[#F6E0E0] px-2.5 py-1 text-xs font-bold text-[#8A2323]">
+          <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">
             Cliente em {posicao}º
           </span>
         )}
@@ -409,7 +409,7 @@ function CartaoResultado({
         <div className="flex flex-col gap-1.5">
           <span className={CLASSE_ROTULO}>Posição</span>
           {posicaoSomenteLeitura !== undefined ? (
-            <div className={`${CLASSE_LEITURA} bg-[#F1F3F1] text-ink-soft`}>{posicaoSomenteLeitura || '—'}</div>
+            <div className={`${CLASSE_LEITURA} bg-paper-2/60 text-ink-soft`}>{posicaoSomenteLeitura || '—'}</div>
           ) : (
             <input
               type="number"
@@ -428,7 +428,7 @@ function CartaoResultado({
             aria-label="Resultado do cliente"
             value={valores.resultadoItem}
             onChange={(e) => onChange('resultadoItem', e.target.value as ResultadoItemDisputa | '')}
-            className={`${CLASSE_CAMPO} ${emPrimeiro ? '!border-2 !border-[#1E4D3A]' : ''}`}
+            className={`${CLASSE_CAMPO} ${emPrimeiro ? '!border-2 !border-forest' : ''}`}
           >
             <option value="">Selecione</option>
             {(Object.keys(RESULTADO_ITEM_DISPUTA_LABEL) as ResultadoItemDisputa[]).map((valor) => {
@@ -450,7 +450,7 @@ function CartaoResultado({
             Valor ofertado <span className="normal-case tracking-normal">({baseValor})</span>
           </span>
           {ofertadoSomenteLeitura !== undefined ? (
-            <div className={`${CLASSE_LEITURA} bg-[#F1F3F1] text-ink-soft`}>{ofertadoSomenteLeitura}</div>
+            <div className={`${CLASSE_LEITURA} bg-paper-2/60 text-ink-soft`}>{ofertadoSomenteLeitura}</div>
           ) : (
             <input
               type="text"
@@ -1122,7 +1122,7 @@ export function DisputaFormModal({
         <div className="flex flex-wrap items-center gap-3.5">
           <span
             className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-              resultadoDefinitivo ? 'bg-[#DCEEE3] text-[#1E4D3A]' : 'bg-[#FDF0DC] text-[#7A4A06]'
+              resultadoDefinitivo ? 'bg-forest-mist text-forest-deep' : 'bg-brass-pale text-brass'
             }`}
           >
             {resultadoDefinitivo ? 'Resultado definitivo' : 'Resultado provisório'}
@@ -1132,7 +1132,7 @@ export function DisputaFormModal({
           </span>
         </div>
 
-        <div className="rounded-md border border-[#E1E7E3] bg-[#F4F6F4] px-4 py-3 text-[13px]">
+        <div className="rounded-md border border-ink-soft/15 bg-paper px-4 py-3 text-[13px]">
           <span className="text-ink-soft">Portal:</span> <strong>{licitacao?.portal || '—'}</strong>
         </div>
 
@@ -1141,7 +1141,7 @@ export function DisputaFormModal({
            ------------------------------------------------------------------ */}
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap items-baseline gap-3">
-            <h2 className="font-display text-lg text-[#1E4D3A]">1. Acompanhamento do processo</h2>
+            <h2 className="font-display text-lg text-forest-deep">1. Acompanhamento do processo</h2>
             <span className="text-[13px] text-ink-soft">em que fase a licitação está no órgão</span>
           </div>
 
@@ -1168,7 +1168,7 @@ export function DisputaFormModal({
                     setPrazoAcaoTexto('');
                   }
                 }}
-                className={`${CLASSE_CAMPO} !border-2 !border-[#1E4D3A]`}
+                className={`${CLASSE_CAMPO} !border-2 !border-forest`}
               >
                 {SITUACOES_SELECIONAVEIS.concat(situacaoProcesso === 'deserta' ? ['deserta'] : []).map((valor) => (
                   <option key={valor} value={valor}>
@@ -1200,8 +1200,8 @@ export function DisputaFormModal({
                       onClick={() => escolherModoResultado(opcao.valor)}
                       className={`min-h-11 rounded-md border px-4 text-[13px] ${
                         modoResultado === opcao.valor
-                          ? 'border-[#1E4D3A] bg-[#1E4D3A] font-bold text-white'
-                          : 'border-[#C9D3CD] bg-white text-ink'
+                          ? 'border-forest bg-forest font-bold text-white'
+                          : 'border-ink-soft/25 bg-white text-ink'
                       }`}
                     >
                       {opcao.rotulo}
@@ -1219,9 +1219,9 @@ export function DisputaFormModal({
           </div>
 
           {/* Ação pendente + prazo: transformam a tela em acompanhamento. */}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[18px] rounded-lg border border-[#F0D9AE] bg-[#FFF8EC] p-[18px]">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[18px] rounded-lg border border-brass/40 bg-brass-pale/50 p-[18px]">
             <label className="flex flex-col gap-1.5">
-              <span className={`${CLASSE_ROTULO} !text-[#6B4206]`}>Ação pendente</span>
+              <span className={`${CLASSE_ROTULO} !text-brass`}>Ação pendente</span>
               <select
                 value={semAcaoPendente ? 'nenhuma' : (form.acaoPendente ?? 'nenhuma')}
                 disabled={semAcaoPendente}
@@ -1240,7 +1240,7 @@ export function DisputaFormModal({
               </select>
             </label>
             <div className="flex flex-col gap-1.5">
-              <span className={`${CLASSE_ROTULO} !text-[#6B4206]`}>
+              <span className={`${CLASSE_ROTULO} !text-brass`}>
                 Prazo da ação {form.acaoPendente && form.acaoPendente !== 'nenhuma' ? '*' : ''}
               </span>
               <CampoDataHora
@@ -1253,7 +1253,7 @@ export function DisputaFormModal({
               />
             </div>
             <div className="flex flex-col justify-end">
-              <span className="text-[13px] leading-snug text-[#6B4206]">
+              <span className="text-[13px] leading-snug text-brass">
                 <strong>Alerta:</strong> o prazo fica registrado na disputa e gera aviso no sino e no cartão de
                 prazos do painel quando estiver vencido ou próximo.
               </span>
@@ -1295,7 +1295,7 @@ export function DisputaFormModal({
           </div>
 
           {quantidadeEmAnalise > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#F0D9AE] bg-[#FFF8EC] px-4 py-3 text-[13px] text-[#6B4206]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brass/40 bg-brass-pale/50 px-4 py-3 text-[13px] text-brass">
               <span>
                 Com a homologação, {quantidadeEmAnalise}{' '}
                 {quantidadeEmAnalise === 1 ? 'resultado ainda está' : 'resultados ainda estão'} "em análise". Converter
@@ -1304,7 +1304,7 @@ export function DisputaFormModal({
               <button
                 type="button"
                 onClick={converterEmAnaliseParaHomologado}
-                className="min-h-11 rounded-md bg-[#1E4D3A] px-4 text-[13px] font-bold text-white"
+                className="min-h-11 rounded-md bg-forest px-4 text-[13px] font-bold text-white"
               >
                 Converter
               </button>
@@ -1317,7 +1317,7 @@ export function DisputaFormModal({
            ------------------------------------------------------------------ */}
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap items-baseline gap-3">
-            <h2 className="font-display text-lg text-[#1E4D3A]">2. Resultado do cliente por grupo/item</h2>
+            <h2 className="font-display text-lg text-forest-deep">2. Resultado do cliente por grupo/item</h2>
             <span className="text-[13px] text-ink-soft">como o cliente ficou em cada grupo ou item</span>
           </div>
 
@@ -1472,7 +1472,7 @@ export function DisputaFormModal({
                           return (
                             <div
                               key={linha.chave}
-                              className="grid grid-cols-[minmax(220px,2fr)_repeat(3,minmax(110px,1fr))] items-center gap-3 border-t border-dashed border-[#C9D9CF] px-1 pt-3 text-[13px]"
+                              className="grid grid-cols-[minmax(220px,2fr)_repeat(3,minmax(110px,1fr))] items-center gap-3 border-t border-dashed border-forest/20 px-1 pt-3 text-[13px]"
                             >
                               <span>
                                 <strong className="block font-semibold">{descricao}</strong>
