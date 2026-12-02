@@ -66,12 +66,8 @@ export function AdminDashboard() {
         />
       </div>
 
-      {/* Ordem no celular (02/12/2026): ações primeiro e calendário por último.
-          Do tamanho xl para cima o desenho é o mesmo de antes (calendário e
-          próximas licitações lado a lado, lista embaixo) — o `order-*` só vale
-          abaixo disso. */}
-      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_400px]">
-        <section className="order-3 min-w-0 rounded-2xl border border-ink-soft/10 bg-white p-5 shadow-soft xl:order-none sm:p-6">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <section className="rounded-2xl border border-ink-soft/10 bg-white p-5 shadow-soft sm:p-6">
           <div className="mb-4 flex items-center gap-2.5">
             <IconeCalendario className="h-6 w-6 text-forest" />
             <h2 className="font-display text-xl font-semibold text-forest-deep">Calendário</h2>
@@ -83,19 +79,15 @@ export function AdminDashboard() {
           )}
         </section>
 
-        <div className="order-1 min-w-0 xl:order-none">
-          <ProximosEventos licitacoes={ativas} carregando={carregando} />
-        </div>
-
-        <div className="order-2 min-w-0 xl:order-none xl:col-span-2">
-          <PainelLicitacoesAtivas
-            licitacoes={ativas}
-            nomesClientes={nomesClientes}
-            carregando={carregando}
-            podeEditar={podeEditar}
-          />
-        </div>
+        <ProximosEventos licitacoes={ativas} carregando={carregando} />
       </div>
+
+      <PainelLicitacoesAtivas
+        licitacoes={ativas}
+        nomesClientes={nomesClientes}
+        carregando={carregando}
+        podeEditar={podeEditar}
+      />
     </div>
   )
 }
