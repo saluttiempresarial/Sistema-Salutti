@@ -108,7 +108,7 @@ export function ClienteNotificacoes() {
   const total = pendencias.length
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="sm:relative">
       <button
         type="button"
         onClick={() => setAberto((valor) => !valor)}
@@ -125,7 +125,7 @@ export function ClienteNotificacoes() {
       </button>
 
       {aberto && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-ink-soft/10 bg-white shadow-card">
+        <div className="absolute inset-x-4 top-full z-50 mt-2 overflow-hidden sm:inset-x-auto sm:right-0 sm:w-[min(23rem,calc(100vw-2rem))] rounded-xl border border-ink-soft/10 bg-white shadow-card">
           <div className="border-b border-ink-soft/10 px-4 py-3">
             <p className="font-display text-base font-semibold text-forest-deep">Notificações</p>
           </div>
