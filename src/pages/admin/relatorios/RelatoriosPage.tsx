@@ -26,6 +26,10 @@ type AbaRelatorio = 'indicadores' | 'licitacoes' | 'disputas';
 // em que aparece na tabela: "2 ganhos · 2 perdidos". Linhas sem resultado
 // informado não entram na contagem.
 const ROTULO_RESULTADO_ITEM: Record<ResultadoItemDisputa, { singular: string; plural: string }> = {
+  arrematado: { singular: 'arrematado', plural: 'arrematados' },
+  nao_arrematado: { singular: 'não arrematado', plural: 'não arrematados' },
+  desclassificado: { singular: 'desclassificado', plural: 'desclassificados' },
+  inabilitado: { singular: 'inabilitado', plural: 'inabilitados' },
   arrematado_analise: { singular: 'arrematado em análise', plural: 'arrematados em análise' },
   perdido_analise: { singular: 'perdido em análise', plural: 'perdidos em análise' },
   convocado: { singular: 'convocado', plural: 'convocados' },

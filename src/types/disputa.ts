@@ -53,6 +53,12 @@ export const RESULTADO_DISPUTA_LABEL: Record<ResultadoDisputa, string> = {
  *  (produtos ganhos, perdas evitáveis, distância da derrota etc.). Preenchido
  *  pelo Analista/Admin; o sistema não deduz. */
 export type ResultadoItemDisputa =
+  // Reestruturação de dez/2026 (migração 070): resultado por LOTE/GRUPO ou item.
+  | 'arrematado'
+  | 'nao_arrematado'
+  | 'desclassificado'
+  | 'inabilitado'
+  // Valores anteriores — continuam aceitos até a migração 071.
   | 'arrematado_analise'
   | 'perdido_analise'
   | 'convocado'
@@ -67,6 +73,10 @@ export type ResultadoItemDisputa =
 // análise" e "Convocado" são resultados PROVISÓRIOS; "Ganho/Perdido
 // (homologado)" só valem com a data de homologação.
 export const RESULTADO_ITEM_DISPUTA_LABEL: Record<ResultadoItemDisputa, string> = {
+  arrematado: 'Arrematado',
+  nao_arrematado: 'Não arrematado',
+  desclassificado: 'Desclassificado',
+  inabilitado: 'Inabilitado',
   arrematado_analise: 'Arrematado – em análise',
   perdido_analise: 'Perdido – em análise',
   convocado: 'Convocado',
@@ -84,7 +94,17 @@ export const RESULTADO_ITEM_DISPUTA_LABEL: Record<ResultadoItemDisputa, string> 
 export const RESULTADOS_EM_ANALISE: ResultadoItemDisputa[] = ['arrematado_analise', 'perdido_analise', 'convocado'];
 
 /** Resultados de perda (para exibir o "Motivo da perda"). */
-export const RESULTADOS_DE_PERDA: ResultadoItemDisputa[] = ['perdido_analise', 'perdido', 'perdido_habilitacao'];
+export const RESULTADOS_DE_PERDA: ResultadoItemDisputa[] = [
+  'perdido_analise',
+  'perdido',
+  'perdido_habilitacao',
+  'nao_arrematado',
+  'desclassificado',
+  'inabilitado',
+];
+
+/** Os quatro resultados do modelo novo (formulário reestruturado). */
+export const RESULTADOS_LOTE: ResultadoItemDisputa[] = ['arrematado', 'nao_arrematado', 'desclassificado', 'inabilitado'];
 
 /** Motivo da perda (migração 059). */
 export type MotivoPerda =
@@ -104,6 +124,11 @@ export const MOTIVO_PERDA_LABEL: Record<MotivoPerda, string> = {
 
 /** Situação do PROCESSO no órgão (migração 059). */
 export type SituacaoProcesso =
+  // Modelo novo (migração 070).
+  | 'em_analise'
+  | 'em_recurso'
+  | 'cancelada'
+  // Valores anteriores — continuam aceitos até a migração 071.
   | 'em_julgamento'
   | 'em_habilitacao'
   | 'em_fase_recursal'
@@ -116,6 +141,9 @@ export type SituacaoProcesso =
   | 'anulada';
 
 export const SITUACAO_PROCESSO_LABEL: Record<SituacaoProcesso, string> = {
+  em_analise: 'Em análise',
+  em_recurso: 'Em recurso',
+  cancelada: 'Cancelada',
   em_julgamento: 'Em julgamento (aceitação da proposta)',
   em_habilitacao: 'Em habilitação',
   em_fase_recursal: 'Em fase recursal',
@@ -142,9 +170,24 @@ export const SITUACOES_SELECIONAVEIS: SituacaoProcesso[] = [
   'anulada',
 ];
 
+/** Situações do modelo novo que o usuário escolhe (Em análise = aceitação da
+ *  proposta + habilitação). As antigas saem da tela junto com o formulário novo. */
+export const SITUACOES_PROCESSO_NOVAS: SituacaoProcesso[] = ['em_analise', 'em_recurso', 'suspensa', 'homologada', 'cancelada'];
+
+/** Motivo do cancelamento (só quando a situação é "Cancelada"). */
+export type MotivoCancelamento = 'fracassada' | 'deserta' | 'revogada' | 'anulada';
+
+export const MOTIVO_CANCELAMENTO_LABEL: Record<MotivoCancelamento, string> = {
+  fracassada: 'Fracassada',
+  deserta: 'Deserta',
+  revogada: 'Revogada',
+  anulada: 'Anulada',
+};
+
 /** Situações em que o processo já se encerrou sem vencedor ou foi adjudicado:
  *  não existe ação pendente. */
 export const SITUACOES_SEM_ACAO_PENDENTE: SituacaoProcesso[] = [
+  'cancelada',
   'adjudicada',
   'fracassada',
   'revogada',
@@ -164,7 +207,8 @@ export type AcaoPendente =
   | 'responder_diligencia'
   | 'enviar_documentos_complementares'
   | 'apresentar_recurso'
-  | 'apresentar_contrarrazoes';
+  | 'apresentar_contrarrazoes'
+  | 'assinar_ata_contrato';
 
 export const ACAO_PENDENTE_LABEL: Record<AcaoPendente, string> = {
   nenhuma: 'Nenhuma',
@@ -174,17 +218,24 @@ export const ACAO_PENDENTE_LABEL: Record<AcaoPendente, string> = {
   enviar_documentos_complementares: 'Enviar documentos complementares',
   apresentar_recurso: 'Apresentar recurso',
   apresentar_contrarrazoes: 'Apresentar contrarrazões',
+  assinar_ata_contrato: 'Assinar ata/contrato',
 };
 
 /** Motivo da perda na aceitação/habilitação (migração 054). A ETAPA e a
  *  ORIGEM não são digitadas: saem do motivo (ver tabelas abaixo). */
 export type MotivoPerdaHabilitacao =
   | 'desclass_documentacao_produto'
-  | 'desclass_amostra_especificacao'
+  | 'desclass_amostra'
+  | 'desclass_especificacao'
   | 'desclass_erro_proposta'
   | 'inabil_documento_habilitacao'
-  | 'inabil_qualificacao'
-  | 'perdido_recurso';
+  | 'inabil_qualificacao_tecnica'
+  | 'inabil_qualificacao_economica'
+  | 'perdido_recurso'
+  | 'outro'
+  // Agrupados (054) — continuam aceitos até a migração 071.
+  | 'desclass_amostra_especificacao'
+  | 'inabil_qualificacao';
 
 export const MOTIVO_PERDA_HABILITACAO_LABEL: Record<MotivoPerdaHabilitacao, string> = {
   desclass_documentacao_produto: 'Desclassificação — documentação do produto (ficha técnica, catálogo, registro, certificação)',
@@ -193,10 +244,15 @@ export const MOTIVO_PERDA_HABILITACAO_LABEL: Record<MotivoPerdaHabilitacao, stri
   inabil_documento_habilitacao: 'Inabilitação — documento de habilitação vencido ou faltante',
   inabil_qualificacao: 'Inabilitação — qualificação técnica ou econômico-financeira',
   perdido_recurso: 'Perdido em recurso',
+  desclass_amostra: 'Desclassificação — amostra reprovada',
+  desclass_especificacao: 'Desclassificação — especificação não atendida',
+  inabil_qualificacao_tecnica: 'Inabilitação — qualificação técnica',
+  inabil_qualificacao_economica: 'Inabilitação — qualificação econômico-financeira',
+  outro: 'Outro',
 };
 
-export type EtapaPerdaHabilitacao = 'Desclassificação' | 'Inabilitação' | 'Recurso';
-export type OrigemPerdaHabilitacao = 'Indústria' | 'Produto' | 'Salutti' | 'Cliente' | 'Recurso';
+export type EtapaPerdaHabilitacao = 'Desclassificação' | 'Inabilitação' | 'Recurso' | 'Não informada';
+export type OrigemPerdaHabilitacao = 'Indústria' | 'Produto' | 'Salutti' | 'Cliente' | 'Recurso' | 'Não informada';
 
 export const ETAPA_ORIGEM_PERDA_HABILITACAO: Record<
   MotivoPerdaHabilitacao,
@@ -208,16 +264,25 @@ export const ETAPA_ORIGEM_PERDA_HABILITACAO: Record<
   inabil_documento_habilitacao: { etapa: 'Inabilitação', origem: 'Cliente' },
   inabil_qualificacao: { etapa: 'Inabilitação', origem: 'Cliente' },
   perdido_recurso: { etapa: 'Recurso', origem: 'Recurso' },
+  // Motivos separados na migração 070. "Outro" não diz a etapa nem a origem
+  // (a etapa vem do resultado do lote: Desclassificado ou Inabilitado).
+  desclass_amostra: { etapa: 'Desclassificação', origem: 'Produto' },
+  desclass_especificacao: { etapa: 'Desclassificação', origem: 'Produto' },
+  inabil_qualificacao_tecnica: { etapa: 'Inabilitação', origem: 'Cliente' },
+  inabil_qualificacao_economica: { etapa: 'Inabilitação', origem: 'Cliente' },
+  outro: { etapa: 'Não informada', origem: 'Não informada' },
 };
 
 /** Motivo da perda evitável (item 12 do documento de relatórios). */
 export type MotivoPerdaEvitavel =
+  | 'fora_de_mercado'
   | 'lance_nao_chegou_minimo'
   | 'nao_classificado_etapa_fechada'
   | 'erro_cadastro_proposta'
   | 'outro';
 
 export const MOTIVO_PERDA_EVITAVEL_LABEL: Record<MotivoPerdaEvitavel, string> = {
+  fora_de_mercado: 'Não (fora de mercado)',
   lance_nao_chegou_minimo: 'Lance não chegou ao mínimo',
   nao_classificado_etapa_fechada: 'Não classificado para a etapa fechada',
   erro_cadastro_proposta: 'Erro no cadastro da proposta',
@@ -260,6 +325,11 @@ export interface DisputaResultadoLinha {
   cnpjVencedor?: string; // 14 dígitos, sem pontuação — só quando resultadoItem = 'perdido'
   /** Motivo da perda (migração 059): resultados de perda. */
   motivoPerda?: MotivoPerda;
+  /** Último lance TOTAL do lote/item (migração 070). */
+  valorOfertadoTotal?: number;
+  /** Preço final unitário opcional por item, nas disputas por lote/grupo
+   *  (migração 070): { [id do item]: valor unitário }. */
+  precosUnitariosItens?: Record<string, number>;
 }
 
 export type DisputaResultadoLinhaFormData = Omit<DisputaResultadoLinha, 'id' | 'disputaId'>;
@@ -277,8 +347,18 @@ export interface Disputa {
   acaoPendente?: AcaoPendente;
   /** ISO datetime — prazo da ação pendente. */
   prazoAcao?: string;
-  /** Data da adjudicação (yyyy-mm-dd). */
+  /** Data da adjudicação (yyyy-mm-dd). Sai da tela no modelo novo; a coluna continua. */
   adjudicadaEm?: string;
+  /** "Participamos?" — campo próprio da disputa, independente da decisão do
+   *  cliente (migração 070). Vazio = disputa no modelo anterior. */
+  participou?: boolean;
+  /** Motivo de não participar (mesma lista do sistema — migração 064). */
+  motivoNaoParticipacao?: string;
+  motivoNaoParticipacaoOutro?: string;
+  /** Só quando a situação é "Cancelada". */
+  motivoCancelamento?: MotivoCancelamento;
+  /** Selo do resultado, calculado pelo sistema a cada salvamento. */
+  seloResultado?: SeloResultado;
   observacoes: string;
   linkAtaSigaPregao?: string; // link/registro da ata no app do SIGA Pregão
 
@@ -291,3 +371,90 @@ export interface Disputa {
 export type DisputaFormData = Omit<Disputa, 'id' | 'criadoEm' | 'atualizadoEm' | 'itens'> & {
   itens: DisputaResultadoLinhaFormData[];
 };
+
+// ---------------------------------------------------------------------------
+// Selo do resultado (reestruturação de dez/2026) — CALCULADO, nunca digitado
+// ---------------------------------------------------------------------------
+
+export type SeloResultado = 'nao_participou' | 'cancelada' | 'aguardando' | 'ganhou' | 'parcial' | 'perdeu';
+
+export const SELO_RESULTADO_LABEL: Record<SeloResultado, string> = {
+  nao_participou: 'Não participou',
+  cancelada: 'Cancelada',
+  aguardando: 'Aguardando',
+  ganhou: 'Ganhou',
+  parcial: 'Parcial',
+  perdeu: 'Perdeu',
+};
+
+/** Classe do resultado de um lote/item para o cálculo do selo. */
+export type ClasseResultadoLote = 'arrematado' | 'nao_arrematado' | 'desclassificado' | 'inabilitado';
+
+/** Traduz o resultado de um lote/item (inclusive os valores do modelo anterior)
+ *  para uma das quatro classes. Devolve null quando o lote NÃO conta como
+ *  disputado: resultado ainda não informado ou item fracassado/deserto/cancelado.
+ *  Premissa: "perdido_habilitacao" (modelo anterior) vira Inabilitado se o
+ *  motivo for de inabilitação e Desclassificado nos demais casos (inclusive
+ *  "perdido em recurso" e sem motivo). */
+export function classeDoResultadoLote(
+  resultado?: ResultadoItemDisputa | null,
+  motivoHabilitacao?: MotivoPerdaHabilitacao | null,
+): ClasseResultadoLote | null {
+  switch (resultado) {
+    case 'arrematado':
+    case 'arrematado_analise':
+    case 'convocado':
+    case 'ganho':
+      return 'arrematado';
+    case 'nao_arrematado':
+    case 'perdido':
+    case 'perdido_analise':
+      return 'nao_arrematado';
+    case 'desclassificado':
+      return 'desclassificado';
+    case 'inabilitado':
+      return 'inabilitado';
+    case 'perdido_habilitacao':
+      return motivoHabilitacao && motivoHabilitacao.startsWith('inabil_') ? 'inabilitado' : 'desclassificado';
+    default:
+      return null;
+  }
+}
+
+/** Situações que encerram o processo sem vencedor (as do modelo anterior
+ *  contam como "Cancelada" no selo). */
+const SITUACOES_CANCELADA: SituacaoProcesso[] = ['cancelada', 'fracassada', 'revogada', 'anulada', 'deserta'];
+
+/** Calcula o selo do resultado. Ordem de precedência:
+ *  1. participou = não            → NÃO PARTICIPOU
+ *  2. situação = cancelada        → CANCELADA
+ *  3. algum lote arrematado       → AGUARDANDO (situação ≠ homologada),
+ *                                   GANHOU (homologada e todos arrematados) ou
+ *                                   PARCIAL (homologada e só parte arrematada)
+ *  4. nenhum lote arrematado      → PERDEU (inclui quem arrematou e depois foi
+ *                                   desclassificado/inabilitado)
+ *  Devolve null quando ainda não há lote com resultado informado.
+ *  "Lotes disputados" = linhas com resultado informado, exceto item
+ *  fracassado, deserto ou cancelado. */
+export function calcularSeloResultado(
+  disputa: Pick<Disputa, 'participou' | 'situacaoProcesso' | 'itens'>,
+): SeloResultado | null {
+  if (disputa.participou === false) return 'nao_participou';
+  if (disputa.situacaoProcesso && SITUACOES_CANCELADA.includes(disputa.situacaoProcesso)) return 'cancelada';
+
+  const classes = disputa.itens
+    .map((i) => classeDoResultadoLote(i.resultadoItem, i.motivoPerdaHabilitacao))
+    .filter((c): c is ClasseResultadoLote => c !== null);
+  if (classes.length === 0) return null;
+
+  const arrematados = classes.filter((c) => c === 'arrematado').length;
+  if (arrematados === 0) return 'perdeu';
+  if (disputa.situacaoProcesso !== 'homologada') return 'aguardando';
+  return arrematados === classes.length ? 'ganhou' : 'parcial';
+}
+
+/** Vitória por convocação (regra nova): lote arrematado com posição final
+ *  igual ou maior que 2º. Não é mais um campo digitado. */
+export function ehVitoriaPorConvocacao(linha: Pick<DisputaResultadoLinha, 'resultadoItem' | 'posicao'>): boolean {
+  return classeDoResultadoLote(linha.resultadoItem) === 'arrematado' && (linha.posicao ?? 0) >= 2;
+}

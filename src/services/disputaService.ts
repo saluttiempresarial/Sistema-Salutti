@@ -16,6 +16,15 @@
 // grupos/itens de `licitacaoService` — ao salvar, apaga tudo que já
 // existia pra essa disputa e insere a lista nova por completo. Mais
 // simples e sem risco de linha órfã ficando pra trás.
+//
+// REESTRUTURAÇÃO DE DEZ/2026 (migração 070): o resultado passa a ser por
+// LOTE/GRUPO (linha com grupo_id) ou por item avulso (linha com item_id), e o
+// "Resultado" da disputa vira um SELO calculado pelo sistema (calcularSeloResultado,
+// em types/disputa.ts). Ao salvar uma disputa no modelo novo (campo `participou`
+// preenchido), este service calcula o selo, grava em `selo_resultado` e mantém
+// a coluna antiga `resultado` coerente, porque é ela que sincroniza o status da
+// licitação e que os relatórios atuais leem. Disputas no modelo anterior
+// (sem `participou`) continuam sendo salvas exatamente como antes.
 
 import { supabase } from '@/lib/supabaseClient'
 import {
@@ -28,8 +37,12 @@ import {
   MotivoPerdaHabilitacao,
   MotivoPerdaEvitavel,
   MotivoPerda,
+  MotivoCancelamento,
+  SeloResultado,
   SituacaoProcesso,
   AcaoPendente,
+  calcularSeloResultado,
+  ehVitoriaPorConvocacao,
 } from '../types/disputa'
 import { licitacaoService } from './licitacaoService'
 
@@ -45,6 +58,12 @@ interface DisputaRow {
   acao_pendente?: AcaoPendente | null
   prazo_acao?: string | null
   adjudicada_em?: string | null
+  // Migração 070 — opcionais porque a função do portal do cliente ainda não as devolve.
+  participou?: boolean | null
+  motivo_nao_participacao?: string | null
+  motivo_nao_participacao_outro?: string | null
+  motivo_cancelamento?: MotivoCancelamento | null
+  selo_resultado?: SeloResultado | null
   observacoes: string | null
   link_ata_siga_pregao: string | null
   criado_em: string
@@ -71,6 +90,9 @@ interface DisputaItemRow {
   vitoria_por_convocacao?: boolean | null
   cnpj_vencedor?: string | null
   motivo_perda?: MotivoPerda | null
+  // Migração 070
+  valor_ofertado_total?: number | null
+  precos_unitarios_itens?: Record<string, number> | null
   criado_em: string
   atualizado_em: string
 }
@@ -94,6 +116,8 @@ function paraDisputaResultadoLinha(row: DisputaItemRow): DisputaResultadoLinha {
     vitoriaPorConvocacao: row.vitoria_por_convocacao ?? false,
     cnpjVencedor: row.cnpj_vencedor ?? undefined,
     motivoPerda: row.motivo_perda ?? undefined,
+    valorOfertadoTotal: row.valor_ofertado_total ?? undefined,
+    precosUnitariosItens: row.precos_unitarios_itens ?? undefined,
   }
 }
 
@@ -108,6 +132,11 @@ function paraDisputa(row: DisputaRow, itensRows: DisputaItemRow[]): Disputa {
     acaoPendente: row.acao_pendente ?? undefined,
     prazoAcao: row.prazo_acao ?? undefined,
     adjudicadaEm: row.adjudicada_em ?? undefined,
+    participou: row.participou ?? undefined,
+    motivoNaoParticipacao: row.motivo_nao_participacao ?? undefined,
+    motivoNaoParticipacaoOutro: row.motivo_nao_participacao_outro ?? undefined,
+    motivoCancelamento: row.motivo_cancelamento ?? undefined,
+    seloResultado: row.selo_resultado ?? undefined,
     observacoes: row.observacoes ?? '',
     linkAtaSigaPregao: row.link_ata_siga_pregao ?? undefined,
     itens: itensRows.map(paraDisputaResultadoLinha),
@@ -131,6 +160,14 @@ function paraColunasDisputa(dados: Partial<Omit<DisputaFormData, 'itens'>>) {
   if ('acaoPendente' in dados) colunas.acao_pendente = dados.acaoPendente || null
   if ('prazoAcao' in dados) colunas.prazo_acao = dados.prazoAcao || null
   if ('adjudicadaEm' in dados) colunas.adjudicada_em = dados.adjudicadaEm || null
+  // Migração 070. Quando "participou" é Sim, os campos de não participação são limpos.
+  if ('participou' in dados) colunas.participou = dados.participou ?? null
+  if ('motivoNaoParticipacao' in dados) colunas.motivo_nao_participacao = dados.motivoNaoParticipacao || null
+  if ('motivoNaoParticipacaoOutro' in dados) {
+    colunas.motivo_nao_participacao_outro = dados.motivoNaoParticipacaoOutro?.trim() || null
+  }
+  if ('motivoCancelamento' in dados) colunas.motivo_cancelamento = dados.motivoCancelamento || null
+  if ('seloResultado' in dados) colunas.selo_resultado = dados.seloResultado || null
   if (dados.observacoes !== undefined) colunas.observacoes = dados.observacoes
   if (dados.linkAtaSigaPregao !== undefined) colunas.link_ata_siga_pregao = dados.linkAtaSigaPregao || null
   return colunas
@@ -154,7 +191,41 @@ function paraColunasItem(linha: DisputaResultadoLinhaFormData, disputaId: string
     vitoria_por_convocacao: linha.vitoriaPorConvocacao ?? false,
     cnpj_vencedor: linha.cnpjVencedor ?? null,
     motivo_perda: linha.motivoPerda ?? null,
+    valor_ofertado_total: linha.valorOfertadoTotal ?? null,
+    precos_unitarios_itens: linha.precosUnitariosItens ?? null,
   }
+}
+
+/** Vitória por convocação no modelo novo: não é digitada, sai do resultado
+ *  (arrematado) e da posição final (>= 2º). Linhas do modelo anterior mantêm o
+ *  que o analista marcou. */
+function aplicarRegrasDoLote(linha: DisputaResultadoLinhaFormData): DisputaResultadoLinhaFormData {
+  if (linha.resultadoItem === 'arrematado') {
+    return { ...linha, vitoriaPorConvocacao: ehVitoriaPorConvocacao(linha) }
+  }
+  return linha
+}
+
+/** Se a disputa está no modelo novo, calcula o selo e a coluna `resultado`
+ *  coerente com ele. Devolve as colunas a gravar (vazio no modelo anterior).
+ *  - ganhou/parcial  → 'ganho'   (sincroniza a licitação como ganha)
+ *  - perdeu          → 'perdido' (sincroniza a licitação como perdida)
+ *  - demais          → 'em_andamento' (não mexe no status da licitação)
+ *  Limite: o status da licitação só é atualizado para ganho/perdido; se o selo
+ *  voltar para "Aguardando" depois, o status da licitação não é revertido
+ *  (mesmo comportamento de antes). */
+function colunasDoSelo(
+  dados: Pick<Disputa, 'participou' | 'situacaoProcesso'> & { itens: DisputaResultadoLinhaFormData[] },
+): Record<string, unknown> {
+  if (dados.participou === undefined) return {}
+  const selo = calcularSeloResultado({
+    participou: dados.participou,
+    situacaoProcesso: dados.situacaoProcesso,
+    itens: dados.itens as DisputaResultadoLinha[],
+  })
+  const resultado: ResultadoDisputa =
+    selo === 'ganhou' || selo === 'parcial' ? 'ganho' : selo === 'perdeu' ? 'perdido' : 'em_andamento'
+  return { selo_resultado: selo, resultado }
 }
 
 async function buscarItensDaDisputa(disputaId: string): Promise<DisputaItemRow[]> {
@@ -173,7 +244,7 @@ async function salvarItensDaDisputa(disputaId: string, itens: DisputaResultadoLi
   if (itens.length > 0) {
     const { error: erroInsert } = await supabase
       .from('disputa_itens')
-      .insert(itens.map((linha) => paraColunasItem(linha, disputaId)))
+      .insert(itens.map((linha) => paraColunasItem(aplicarRegrasDoLote(linha), disputaId)))
     if (erroInsert) throw new Error(erroInsert.message)
   }
 }
@@ -250,7 +321,7 @@ export const disputaService = {
     const { itens, ...dadosDisputa } = dados
     const { data, error } = await supabase
       .from('disputas')
-      .insert(paraColunasDisputa(dadosDisputa))
+      .insert({ ...paraColunasDisputa(dadosDisputa), ...colunasDoSelo({ ...dadosDisputa, itens }) })
       .select()
       .single()
     if (error) throw new Error(error.message)
@@ -265,9 +336,30 @@ export const disputaService = {
 
   async atualizar(id: string, dados: Partial<DisputaFormData>, usuario: string): Promise<Disputa> {
     const { itens, ...dadosDisputa } = dados
+
+    // Modelo novo: o selo depende do conjunto (participou + situação + lotes),
+    // então mescla o que está sendo salvo com o que já existe no banco.
+    let colunasSelo: Record<string, unknown> = {}
+    if (itens !== undefined || 'participou' in dadosDisputa || 'situacaoProcesso' in dadosDisputa) {
+      const { data: atualDisputa, error: erroAtual } = await supabase
+        .from('disputas')
+        .select('*')
+        .eq('id', id)
+        .single()
+      if (erroAtual) throw new Error(erroAtual.message)
+      const atualRow = atualDisputa as DisputaRow
+      const itensAtuais = itens ?? (await buscarItensDaDisputa(id)).map(paraDisputaResultadoLinha)
+      colunasSelo = colunasDoSelo({
+        participou: 'participou' in dadosDisputa ? dadosDisputa.participou : atualRow.participou ?? undefined,
+        situacaoProcesso:
+          'situacaoProcesso' in dadosDisputa ? dadosDisputa.situacaoProcesso : atualRow.situacao_processo ?? undefined,
+        itens: itensAtuais,
+      })
+    }
+
     const { data, error } = await supabase
       .from('disputas')
-      .update(paraColunasDisputa(dadosDisputa))
+      .update({ ...paraColunasDisputa(dadosDisputa), ...colunasSelo })
       .eq('id', id)
       .select()
       .single()
@@ -277,7 +369,7 @@ export const disputaService = {
     if (itens !== undefined) {
       await salvarItensDaDisputa(id, itens)
     }
-    if (dados.resultado) {
+    if (dados.resultado || colunasSelo.resultado) {
       await sincronizarStatusLicitacao(row.licitacao_id, row.resultado, usuario)
     }
 

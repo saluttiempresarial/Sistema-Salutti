@@ -349,11 +349,27 @@ function rotuloDoGrupo(l: Licitacao, grupoId: string): string {
  *  (item ou grupo) com os valores em total. */
 /** Converte os resultados "em análise" e "convocado" (migração 059) nos
  *  resultados-base que os cálculos conhecem, marcando-os como provisórios. */
-function normalizarResultado(resultado?: ResultadoItemDisputa): {
+function normalizarResultado(
+  resultado?: ResultadoItemDisputa,
+  posicao?: number
+): {
   resultado?: ResultadoItemDisputa;
   provisorio: boolean;
   convocacao: boolean;
 } {
+  // Modelo novo (dez/2026, migração 070): os quatro resultados por lote/item
+  // são traduzidos para os resultados-base que os cálculos já conhecem.
+  // "Provisório" aqui é só o que depende da homologação, e isso já é decidido
+  // pela data de homologação da disputa (campo "definitiva").
+  //   Arrematado      → ganho (convocação = arrematado em 2º lugar ou pior);
+  //   Não arrematado  → perdido;
+  //   Desclassificado → perdido na aceitação/habilitação;
+  //   Inabilitado     → perdido na aceitação/habilitação.
+  if (resultado === 'arrematado') return { resultado: 'ganho', provisorio: false, convocacao: (posicao ?? 0) >= 2 };
+  if (resultado === 'nao_arrematado') return { resultado: 'perdido', provisorio: false, convocacao: false };
+  if (resultado === 'desclassificado' || resultado === 'inabilitado') {
+    return { resultado: 'perdido_habilitacao', provisorio: false, convocacao: false };
+  }
   if (resultado === 'arrematado_analise') return { resultado: 'ganho', provisorio: true, convocacao: false };
   if (resultado === 'perdido_analise') return { resultado: 'perdido', provisorio: true, convocacao: false };
   if (resultado === 'convocado') return { resultado: 'ganho', provisorio: true, convocacao: true };
@@ -388,13 +404,22 @@ export function montarUnidades(
       // "Em análise" e "Convocado" ainda dependem da homologação: contam como
       // ganho/perda PROVISÓRIOS. Resultado provisório (disputa sem "Homologada
       // em", ou item ainda em análise) só entra quando pedido.
-      const norm = normalizarResultado(linhaOriginal.resultadoItem);
+      const norm = normalizarResultado(linhaOriginal.resultadoItem, linhaOriginal.posicao);
       const definitivaLinha = definitiva && !norm.provisorio;
       if (!definitivaLinha && !incluirProvisorios) return;
       const linha = {
         ...linhaOriginal,
         resultadoItem: norm.resultado,
         vitoriaPorConvocacao: linhaOriginal.vitoriaPorConvocacao || norm.convocacao,
+        // Desclassificado/Inabilitado (modelo novo) não têm o "Motivo da perda"
+        // digitado: o resultado já diz qual foi (usado em "Perdas na habilitação").
+        motivoPerda:
+          linhaOriginal.motivoPerda ??
+          (linhaOriginal.resultadoItem === 'inabilitado'
+            ? ('inabilitado' as const)
+            : linhaOriginal.resultadoItem === 'desclassificado'
+              ? ('desclassificado_proposta' as const)
+              : undefined),
       };
       const comuns = { definitiva: definitivaLinha, dataSessao, procedimento };
       if (linha.itemId) {
@@ -415,7 +440,8 @@ export function montarUnidades(
           linha.resultadoItem ??
           (itemDeGrupoComResultado
             ? normalizarResultado(
-                disputa.itens.find((l) => !l.itemId && l.grupoId === item.grupoId)?.resultadoItem
+                disputa.itens.find((l) => !l.itemId && l.grupoId === item.grupoId)?.resultadoItem,
+                disputa.itens.find((l) => !l.itemId && l.grupoId === item.grupoId)?.posicao
               ).resultado
             : undefined);
         unidades.push({
@@ -432,7 +458,10 @@ export function montarUnidades(
           produtoChave: produtoDoItem(item)?.chave,
           produtoNome: produtoDoItem(item)?.nome,
           resultado: resultadoDoItem,
-          valorOfertado: linha.valorFechado != null ? linha.valorFechado * item.quantidade : null,
+          // Item: preço unitário × quantidade; sem unitário, vale o total
+          // ofertado do modelo novo (valorOfertadoTotal).
+          valorOfertado:
+            linha.valorFechado != null ? linha.valorFechado * item.quantidade : (linha.valorOfertadoTotal ?? null),
           valorMinimoComFrete: minimoUnitario != null ? minimoUnitario * item.quantidade : null,
           valorReferencia: totalReferenciaItem(item) > 0 ? totalReferenciaItem(item) : null,
           valorVencedor: linha.valorVencedor != null ? linha.valorVencedor * item.quantidade : null,
@@ -470,7 +499,8 @@ export function montarUnidades(
           grupoId: linha.grupoId,
           rotulo: rotuloDoGrupo(licitacao, linha.grupoId),
           resultado: linha.resultadoItem,
-          valorOfertado: linha.valorFechado ?? null,
+          // Grupo: total ofertado (modelo novo) ou valor fechado (anterior).
+          valorOfertado: linha.valorOfertadoTotal ?? linha.valorFechado ?? null,
           valorMinimoComFrete: minimoGrupo,
           valorReferencia: referenciaGrupo > 0 ? referenciaGrupo : null,
           valorVencedor: linha.valorVencedor ?? null,
