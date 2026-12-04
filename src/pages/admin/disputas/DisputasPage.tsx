@@ -29,7 +29,6 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermissoes } from '../../../hooks/usePermissoes';
 import { limparCacheAcoesDisputa } from '../../../hooks/useAcoesDisputa';
-import { StatusPill, StatusTone } from '../../../components/StatusPill';
 import { DisputaFormModal } from './DisputaFormModal';
 import { disputaService } from '../../../services/disputaService';
 import { licitacaoService } from '../../../services/licitacaoService';
@@ -39,6 +38,7 @@ import {
   DisputaFormData,
   SeloResultado,
   SELO_RESULTADO_LABEL,
+  MOTIVO_CANCELAMENTO_LABEL,
   SITUACAO_PROCESSO_LABEL,
   SITUACOES_PROCESSO_NOVAS,
   ACAO_PENDENTE_LABEL,
@@ -54,35 +54,28 @@ import { formatarDataHora, formatarMoeda } from '../../../utils/prazoUtils';
 /** Selo exibido quando a disputa ainda não tem nenhum lote com resultado. */
 type SeloExibido = SeloResultado | 'sem_resultado';
 
-const SELO_TONE: Record<SeloExibido, StatusTone> = {
-  nao_participou: 'neutral',
-  cancelada: 'danger',
-  aguardando: 'warning',
-  ganhou: 'success',
-  parcial: 'info',
-  perdeu: 'danger',
-  sem_resultado: 'neutral',
+const SELO_ESTILO: Record<SeloExibido, string> = {
+  nao_participou: 'bg-paper-2 text-ink-soft',
+  cancelada: 'bg-paper-2 text-ink-soft',
+  aguardando: 'bg-brass-pale text-brass',
+  ganhou: 'bg-forest-mist text-forest-deep',
+  parcial: 'bg-sky-50 text-sky-800',
+  perdeu: 'bg-red-50 text-red-700',
+  sem_resultado: 'bg-paper-2 text-ink-soft',
 };
+
+/** Abrevia só para exibição: "Pregão Eletrônico nº 11/2026 — Processo nº 7872/2026"
+ *  vira "PE 11/2026" e "Proc. 7872/2026". O texto original não é alterado. */
+function abreviarLicitacao(numeroPregao?: string): { principal: string; processo: string | null } {
+  const texto = (numeroPregao ?? '').trim();
+  if (!texto) return { principal: '—', processo: null };
+  const partes = /^(.*?)\s*[—–-]\s*Processo\s+n[º°o.]*\s*(.+)$/i.exec(texto);
+  const bruto = partes ? partes[1].trim() : texto;
+  const principal = bruto.replace(/^Preg[ãa]o\s+Eletr[ôo]nico\s+n[º°o.]*\s*/i, 'PE ').trim();
+  return { principal: principal || texto, processo: partes ? `Proc. ${partes[2].trim()}` : null };
+}
 
 type SituacaoProcessoTipo = NonNullable<Disputa['situacaoProcesso']>;
-
-// Tom do selo da situação do processo: andamento = neutro/azul; adjudicada e
-// homologada = verde; encerradas sem vencedor = vermelho; suspensa = âmbar.
-const SITUACAO_PROCESSO_TONE: Record<SituacaoProcessoTipo, StatusTone> = {
-  em_analise: 'info',
-  em_recurso: 'info',
-  cancelada: 'danger',
-  em_julgamento: 'info',
-  em_habilitacao: 'info',
-  em_fase_recursal: 'info',
-  adjudicada: 'success',
-  homologada: 'success',
-  suspensa: 'warning',
-  deserta: 'danger',
-  fracassada: 'danger',
-  revogada: 'danger',
-  anulada: 'danger',
-};
 
 /** Janela de "prazo próximo" da Próxima ação (pedido da reestruturação: 3 dias). */
 const DIAS_PRAZO_PROXIMO = 3;
@@ -363,11 +356,16 @@ export function DisputasPage() {
   const TOTAL_COLUNAS = 10;
   const taxaVitoria = percentual(cards.ganhas, cards.ganhas + cards.perdidas);
 
+  const CLASSE_ROTULO_FILTRO = 'font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-soft';
+  const CLASSE_CARTAO = 'rounded-xl border border-charcoal-3/10 bg-white p-4 shadow-soft';
+  const CLASSE_ROTULO_CARTAO = 'font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-soft';
+
   return (
     <div className="min-h-screen bg-paper p-4 sm:p-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-forest-deep sm:text-3xl">Disputas</h1>
+          <p className="mt-1 font-body text-sm text-ink-soft">Participação e resultado das licitações</p>
         </div>
         {podeEditar && licitacoesSemDisputa.length > 0 && (
           <select
@@ -377,10 +375,11 @@ export function DisputasPage() {
               e.target.value = '';
             }}
             defaultValue=""
-            className="rounded-md bg-forest px-4 py-2.5 font-body text-sm font-medium text-paper shadow-soft"
+            aria-label="Registrar disputa"
+            className="rounded-md bg-forest px-4 py-2.5 font-body text-sm font-semibold text-paper shadow-soft"
           >
             <option value="" disabled className="bg-white text-ink-soft">
-              + Registrar disputa para...
+              + Registrar disputa
             </option>
             {licitacoesSemDisputa.map((l) => (
               <option key={l.id} value={l.id} className="bg-white text-ink">
@@ -394,127 +393,143 @@ export function DisputasPage() {
       {/* Cards (respeitam os filtros) */}
       <section
         aria-label="Resumo das disputas"
-        className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
         data-testid="cards-disputas"
       >
-        <div className="rounded-xl border border-charcoal-3/10 bg-white p-4 shadow-soft">
-          <p className="font-body text-xs uppercase tracking-wide text-ink-soft">Disputas no período</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-forest-deep">{cards.total}</p>
+        <div className={CLASSE_CARTAO}>
+          <p className={CLASSE_ROTULO_CARTAO}>Disputas no período</p>
+          <p className="mt-1 font-display text-3xl font-semibold text-forest-deep">{cards.total}</p>
           <p className="mt-1 font-body text-xs text-ink-soft">
             {cards.comParticipacao} com participação ({percentual(cards.comParticipacao, cards.total)})
           </p>
         </div>
-        <div className="rounded-xl border border-charcoal-3/10 bg-white p-4 shadow-soft">
-          <p className="font-body text-xs uppercase tracking-wide text-ink-soft">Aguardando homologação</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-forest-deep">{cards.aguardando}</p>
-          <p className="mt-1 font-body text-xs text-ink-soft">Lotes arrematados em análise, recurso ou suspensa</p>
+        <div className={CLASSE_CARTAO}>
+          <p className={CLASSE_ROTULO_CARTAO}>Aguardando homologação</p>
+          <p className="mt-1 font-display text-3xl font-semibold text-brass">{cards.aguardando}</p>
+          <p className="mt-1 font-body text-xs text-ink-soft">Em análise, recurso ou suspensas</p>
         </div>
-        <div className="rounded-xl border border-charcoal-3/10 bg-white p-4 shadow-soft">
-          <p className="font-body text-xs uppercase tracking-wide text-ink-soft">Ganhas (homologadas)</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-forest-deep">{cards.ganhas}</p>
+        <div className={CLASSE_CARTAO}>
+          <p className={CLASSE_ROTULO_CARTAO}>Ganhas (homologadas)</p>
+          <p className="mt-1 font-display text-3xl font-semibold text-forest-deep">{cards.ganhas}</p>
           <p className="mt-1 font-body text-xs text-ink-soft">
             Taxa de vitória: {taxaVitoria} (ganhas ÷ ganhas + perdidas, só resultados definitivos)
           </p>
         </div>
-        <div className="rounded-xl border border-charcoal-3/10 bg-white p-4 shadow-soft">
-          <p className="font-body text-xs uppercase tracking-wide text-ink-soft">Valor homologado</p>
-          <p className="mt-1 font-display text-2xl font-semibold text-forest-deep">
-            {formatarMoeda(cards.valorHomologado)}
-          </p>
-          <p className="mt-1 font-body text-xs text-ink-soft">Soma dos valores ofertados dos lotes ganhos</p>
+        <div className="rounded-xl bg-forest-deep p-4 text-paper shadow-soft">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-paper/70">Valor homologado</p>
+          <p className="mt-1 font-display text-3xl font-semibold">{formatarMoeda(cards.valorHomologado)}</p>
+          <p className="mt-1 font-body text-xs text-paper/70">Base para faturamento</p>
         </div>
       </section>
 
       {/* Filtros */}
-      <div className="mb-4 flex flex-wrap items-end gap-3 font-body text-sm">
-        <select
-          value={filtroCliente}
-          onChange={(e) => setFiltroCliente(e.target.value)}
-          aria-label="Filtrar por cliente"
-          className={CLASSE_CAMPO}
-        >
-          <option value="">Todos os clientes</option>
-          {clientesDasDisputas.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.nome}
-            </option>
-          ))}
-        </select>
-        <select
-          value={filtroResultado}
-          onChange={(e) => setFiltroResultado(e.target.value)}
-          aria-label="Filtrar por resultado"
-          className={CLASSE_CAMPO}
-        >
-          <option value="">Todos os resultados</option>
-          {(Object.keys(SELO_RESULTADO_LABEL) as SeloResultado[]).map((value) => (
-            <option key={value} value={value}>
-              {SELO_RESULTADO_LABEL[value]}
-            </option>
-          ))}
-          <option value="sem_resultado">Sem resultado informado</option>
-        </select>
-        <select
-          value={filtroSituacao}
-          onChange={(e) => setFiltroSituacao(e.target.value)}
-          aria-label="Filtrar por situação do processo"
-          className={CLASSE_CAMPO}
-        >
-          <option value="">Todas as situações do processo</option>
-          {SITUACOES_PROCESSO_NOVAS.map((value) => (
-            <option key={value} value={value}>
-              {SITUACAO_PROCESSO_LABEL[value]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={filtroAcao}
-          onChange={(e) => setFiltroAcao(e.target.value)}
-          aria-label="Filtrar por próxima ação"
-          className={CLASSE_CAMPO}
-        >
-          <option value="">Próxima ação: todas</option>
-          <option value="com_acao">Com ação pendente</option>
-          <option value="prazo">Prazo vencido ou próximo</option>
-        </select>
-        <label className="flex flex-col text-xs text-ink-soft">
-          Sessão de
-          <input
-            type="date"
-            value={filtroDe}
-            onChange={(e) => setFiltroDe(e.target.value)}
-            className={`${CLASSE_CAMPO} mt-1 text-sm text-ink`}
-          />
-        </label>
-        <label className="flex flex-col text-xs text-ink-soft">
-          Sessão até
-          <input
-            type="date"
-            value={filtroAte}
-            onChange={(e) => setFiltroAte(e.target.value)}
-            className={`${CLASSE_CAMPO} mt-1 text-sm text-ink`}
-          />
-        </label>
-        {temFiltro && (
-          <button
-            type="button"
-            onClick={limparFiltros}
-            className="rounded-md border border-charcoal-3/20 bg-white px-3 py-2 text-ink-soft hover:bg-paper-2"
-          >
-            Limpar filtros
-          </button>
-        )}
+      <div className="mb-5 font-body text-sm">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="flex flex-col gap-1">
+            <span className={CLASSE_ROTULO_FILTRO}>Cliente</span>
+            <select
+              value={filtroCliente}
+              onChange={(e) => setFiltroCliente(e.target.value)}
+              aria-label="Filtrar por cliente"
+              className={CLASSE_CAMPO}
+            >
+              <option value="">Todos os clientes</option>
+              {clientesDasDisputas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={CLASSE_ROTULO_FILTRO}>Resultado</span>
+            <select
+              value={filtroResultado}
+              onChange={(e) => setFiltroResultado(e.target.value)}
+              aria-label="Filtrar por resultado"
+              className={CLASSE_CAMPO}
+            >
+              <option value="">Todos os resultados</option>
+              {(Object.keys(SELO_RESULTADO_LABEL) as SeloResultado[]).map((value) => (
+                <option key={value} value={value}>
+                  {SELO_RESULTADO_LABEL[value]}
+                </option>
+              ))}
+              <option value="sem_resultado">Sem resultado informado</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={CLASSE_ROTULO_FILTRO}>Situação</span>
+            <select
+              value={filtroSituacao}
+              onChange={(e) => setFiltroSituacao(e.target.value)}
+              aria-label="Filtrar por situação do processo"
+              className={CLASSE_CAMPO}
+            >
+              <option value="">Todas as situações do processo</option>
+              {SITUACOES_PROCESSO_NOVAS.map((value) => (
+                <option key={value} value={value}>
+                  {SITUACAO_PROCESSO_LABEL[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={CLASSE_ROTULO_FILTRO}>Próxima ação</span>
+            <select
+              value={filtroAcao}
+              onChange={(e) => setFiltroAcao(e.target.value)}
+              aria-label="Filtrar por próxima ação"
+              className={CLASSE_CAMPO}
+            >
+              <option value="">Próxima ação: todas</option>
+              <option value="com_acao">Com ação pendente</option>
+              <option value="prazo">Prazo vencido ou próximo</option>
+            </select>
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="flex min-w-[200px] flex-1 flex-col gap-1">
+            <span className={CLASSE_ROTULO_FILTRO}>Período da sessão — de</span>
+            <input
+              type="date"
+              value={filtroDe}
+              onChange={(e) => setFiltroDe(e.target.value)}
+              aria-label="Sessão de"
+              className={CLASSE_CAMPO}
+            />
+          </label>
+          <label className="flex min-w-[200px] flex-1 flex-col gap-1">
+            <span className={CLASSE_ROTULO_FILTRO}>até</span>
+            <input
+              type="date"
+              value={filtroAte}
+              onChange={(e) => setFiltroAte(e.target.value)}
+              aria-label="Sessão até"
+              className={CLASSE_CAMPO}
+            />
+          </label>
+          {temFiltro && (
+            <button
+              type="button"
+              onClick={limparFiltros}
+              className="rounded-md border border-charcoal-3/20 bg-white px-3 py-2 text-ink-soft hover:bg-paper-2"
+            >
+              Limpar filtros
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-charcoal-3/10 bg-white shadow-soft">
         <table className="w-full min-w-[1200px] font-body text-sm">
-          <thead className="bg-paper-2 text-left text-xs uppercase tracking-wide text-ink-soft">
+          <thead className="bg-paper-2 text-left font-mono text-[11px] uppercase tracking-[0.06em] text-ink-soft">
             <tr>
               <th className="px-4 py-3">Sessão</th>
               <th className="px-4 py-3">Cliente</th>
               <th className="px-4 py-3">Licitação</th>
               <th className="px-4 py-3">Participou</th>
-              <th className="px-4 py-3">Lotes/itens</th>
+              <th className="px-4 py-3">Lotes / itens</th>
               <th className="px-4 py-3">Situação</th>
               <th className="px-4 py-3">Próxima ação</th>
               <th className="px-4 py-3 text-right">Valor arrematado</th>
@@ -553,57 +568,74 @@ export function DisputasPage() {
                 const situacao = situacaoDoProcesso(disputa);
                 const valor = valorArrematado(disputa);
                 const urgencia = temAcaoPendente(disputa) ? urgenciaDoPrazo(disputa.prazoAcao) : null;
+                const nomeLicitacao = abreviarLicitacao(licitacao?.numeroPregao);
                 const motivoNao =
                   disputa.participou === false
                     ? disputa.motivoNaoParticipacao === 'outro' && disputa.motivoNaoParticipacaoOutro
                       ? disputa.motivoNaoParticipacaoOutro
                       : rotuloDoMotivo(disputa.motivoNaoParticipacao)
                     : null;
+                const dataSessao = disputa.dataSessaoRealizada ?? licitacao?.dataLicitacao;
                 return (
-                  <tr key={disputa.id} className="hover:bg-paper-2/60">
-                    <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
-                      {disputa.dataSessaoRealizada
-                        ? formatarDataHora(disputa.dataSessaoRealizada)
-                        : licitacao?.dataLicitacao
-                          ? formatarDataHora(licitacao.dataLicitacao)
-                          : '—'}
+                  <tr key={disputa.id} className="align-top hover:bg-paper-2/60">
+                    <td className="whitespace-nowrap px-4 py-3 text-ink">
+                      {dataSessao ? formatarDataHora(dataSessao).split(/[\s,]+/)[0] : '—'}
                     </td>
-                    <td className="px-4 py-3 text-ink">
+                    <td className="px-4 py-3 font-semibold text-ink">
                       {licitacao ? (nomesClientes[licitacao.clienteId] ?? '—') : '—'}
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-ink">{licitacao?.numeroPregao ?? '—'}</p>
+                    <td className="px-4 py-3" title={licitacao?.numeroPregao}>
+                      <p className="font-semibold text-ink">{nomeLicitacao.principal}</p>
                       <p className="text-xs text-ink-soft">
-                        {[licitacao?.portal, licitacao?.orgao].filter(Boolean).join(' · ')}
+                        {[nomeLicitacao.processo, licitacao?.portal, licitacao?.orgao].filter(Boolean).join(' · ')}
                       </p>
                     </td>
                     <td className="px-4 py-3">
                       {disputa.participou === true && <span className="text-ink">Sim</span>}
                       {disputa.participou === false && (
                         <>
-                          <span className="font-medium text-ink">Não</span>
+                          <span className="text-ink">Não</span>
                           {motivoNao && <p className="text-xs text-ink-soft">{motivoNao}</p>}
                         </>
                       )}
                       {disputa.participou === undefined && <span className="text-ink-soft">—</span>}
                     </td>
-                    <td className="px-4 py-3 text-ink-soft">{resumoDosLotes(disputa)}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 text-ink">{resumoDosLotes(disputa)}</td>
+                    <td className="px-4 py-3 text-ink">
                       {disputa.participou === false && !disputa.situacaoProcesso ? (
                         <span className="text-ink-soft">—</span>
                       ) : (
-                        <StatusPill label={SITUACAO_PROCESSO_LABEL[situacao]} tone={SITUACAO_PROCESSO_TONE[situacao]} />
-                      )}
-                      {situacaoDaDisputa(disputa) === 'definitiva' && disputa.homologadoEm && (
-                        <p className="mt-1 text-xs text-ink-soft">
-                          Homologada em {formatarDataSimples(disputa.homologadoEm)}
-                        </p>
+                        <>
+                          {SITUACAO_PROCESSO_LABEL[situacao]}
+                          {situacao === 'cancelada' && disputa.motivoCancelamento && (
+                            <p className="text-xs text-ink-soft">{MOTIVO_CANCELAMENTO_LABEL[disputa.motivoCancelamento]}</p>
+                          )}
+                          {situacaoDaDisputa(disputa) === 'definitiva' && disputa.homologadoEm && (
+                            <p className="text-xs text-ink-soft">
+                              Homologada em {formatarDataSimples(disputa.homologadoEm)}
+                            </p>
+                          )}
+                        </>
                       )}
                     </td>
                     <td className="px-4 py-3">
                       {temAcaoPendente(disputa) ? (
                         <>
-                          <p className="font-medium text-ink">{ACAO_PENDENTE_LABEL[disputa.acaoPendente!]}</p>
+                          <p className="font-semibold text-ink">
+                            <span
+                              aria-hidden="true"
+                              className={
+                                urgencia === 'vencido'
+                                  ? 'text-red-700'
+                                  : urgencia === 'proximo'
+                                    ? 'text-brass'
+                                    : 'text-ink-soft'
+                              }
+                            >
+                              ●{' '}
+                            </span>
+                            {ACAO_PENDENTE_LABEL[disputa.acaoPendente!]}
+                          </p>
                           {disputa.prazoAcao && (
                             <p
                               className={`text-xs ${
@@ -614,7 +646,7 @@ export function DisputasPage() {
                                     : 'text-ink-soft'
                               }`}
                             >
-                              {urgencia === 'vencido' ? 'Vencido em ' : 'Prazo: '}
+                              {urgencia === 'vencido' ? 'venceu em ' : 'até '}
                               {formatarDataHora(disputa.prazoAcao)}
                             </p>
                           )}
@@ -623,14 +655,15 @@ export function DisputasPage() {
                         <span className="text-ink-soft">—</span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right text-ink">
-                      {valor > 0 ? formatarMoeda(valor) : <span className="text-ink-soft">—</span>}
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-ink">
+                      {valor > 0 ? formatarMoeda(valor) : <span className="font-normal text-ink-soft">—</span>}
                     </td>
                     <td className="px-4 py-3">
-                      <StatusPill
-                        label={selo === 'sem_resultado' ? 'Sem resultado' : SELO_RESULTADO_LABEL[selo]}
-                        tone={SELO_TONE[selo]}
-                      />
+                      <span
+                        className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wide ${SELO_ESTILO[selo]}`}
+                      >
+                        {selo === 'sem_resultado' ? 'Sem resultado' : SELO_RESULTADO_LABEL[selo]}
+                      </span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       {disputa.linkAtaSigaPregao && (
@@ -647,7 +680,7 @@ export function DisputasPage() {
                         <button
                           type="button"
                           onClick={() => abrirEdicao(disputa)}
-                          className="text-forest-deep hover:underline"
+                          className="font-semibold text-forest-deep hover:underline"
                         >
                           Editar
                         </button>
@@ -659,6 +692,11 @@ export function DisputasPage() {
           </tbody>
         </table>
       </div>
+
+      <p className="mt-3 font-body text-xs text-ink-soft">
+        <span className="text-red-700">●</span> Prazo vencido &nbsp; <span className="text-brass">●</span> Prazo nos
+        próximos {DIAS_PRAZO_PROXIMO} dias &nbsp;&nbsp; O selo "Resultado" é calculado automaticamente pelo sistema.
+      </p>
 
       {licitacaoSelecionada && (
         <DisputaFormModal

@@ -311,6 +311,8 @@ interface ValoresLote {
   marcaVencedor: string;
   motivoPerdaEvitavel: MotivoPerdaEvitavel | '';
   motivoHabilitacao: MotivoPerdaHabilitacao | '';
+  // Justificativa quando o motivo/origem é "Outro" (gravada em disputa_itens.observacao).
+  justificativaOutro: string;
   // GRUPO: preço final unitário opcional por item (itemId → texto).
   precosUnitarios: Record<string, string>;
 }
@@ -325,6 +327,7 @@ const VALORES_VAZIOS: ValoresLote = {
   marcaVencedor: '',
   motivoPerdaEvitavel: '',
   motivoHabilitacao: '',
+  justificativaOutro: '',
   precosUnitarios: {},
 };
 
@@ -400,7 +403,7 @@ function DescricaoComVerMais({
 }) {
   return (
     <>
-      <span className={`block ${expandida ? '' : 'line-clamp-2'}`}>{texto}</span>
+      <span className={expandida ? 'block' : 'line-clamp-2'}>{texto}</span>
       {texto.length > LIMITE_DESCRICAO_CURTA && (
         <button
           type="button"
@@ -440,8 +443,35 @@ function CartaoLote({
   const desagio = referencia > 0 && ofertado != null ? (1 - ofertado / referencia) * 100 : null;
   const acimaDoMinimo = minimo != null && minimo > 0 && ofertado != null ? (ofertado / minimo - 1) * 100 : null;
 
+  const vencedor = campoParaNumeroDecimal(valores.valorVencedorTexto, 2);
   const emPrimeiro = posicao === 1;
   const atrasDoPrimeiro = posicao != null && posicao >= 2;
+  // Diferença p/ vencedor (modelo anterior): quanto o nosso último lance ficou
+  // acima do valor do vencedor, na mesma base (unitário ou total).
+  const diferencaVencedor =
+    atrasDoPrimeiro && vencedor != null && vencedor > 0 && ofertado != null ? (ofertado / vencedor - 1) * 100 : null;
+  // Perda evitável (modelo anterior): o vencedor ficou igual ou acima do nosso
+  // mínimo (c/ frete) — mesma regra do card "Perdas evitáveis" dos Indicadores.
+  const vencedorAcimaDoMinimo =
+    vencedor != null && vencedor > 0 && minimo != null && minimo > 0 ? vencedor >= minimo : null;
+  // Soma dos itens do GRUPO (preço unitário × quantidade), quando informados.
+  const somaItens = !ehItem
+    ? (() => {
+        let soma = 0;
+        let algum = false;
+        let todos = true;
+        unidade.itens.forEach(({ item }) => {
+          const unit = campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2);
+          if (unit == null) {
+            todos = false;
+            return;
+          }
+          algum = true;
+          soma += unit * item.quantidade;
+        });
+        return algum ? { valor: Math.round(soma * 100) / 100, todos } : null;
+      })()
+    : null;
   const resultado = valores.resultado;
   const perdaPorHabilitacao = resultado === 'desclassificado' || resultado === 'inabilitado';
 
@@ -484,9 +514,20 @@ function CartaoLote({
           <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-semibold text-forest-deep">
             Deságio s/ referência: {formatarPercentual(desagio, false)}
           </span>
-          <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-semibold text-forest-deep">
-            Acima do mínimo: {formatarPercentual(acimaDoMinimo, true)}
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+              diferencaVencedor != null ? 'bg-red-50 text-red-700' : 'bg-forest-mist text-forest-deep'
+            }`}
+          >
+            {diferencaVencedor != null ? 'Diferença p/ vencedor' : 'Acima do mínimo'}:{' '}
+            {formatarPercentual(diferencaVencedor != null ? diferencaVencedor : acimaDoMinimo, true)}
           </span>
+          {emPrimeiro && (
+            <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-bold text-forest-deep">Cliente em 1º</span>
+          )}
+          {atrasDoPrimeiro && (
+            <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">Cliente em {posicao}º</span>
+          )}
         </div>
       </div>
 
@@ -526,6 +567,7 @@ function CartaoLote({
                 : 'último lance (preço unitário)'
               : 'último lance do lote inteiro'}
           </span>
+
         </div>
         <div className="flex flex-col gap-1.5">
           <span className={CLASSE_ROTULO}>Posição final *</span>
@@ -544,6 +586,39 @@ function CartaoLote({
           </select>
         </div>
       </div>
+
+      {somaItens && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 ${
+            somaItens.todos && ofertado != null && ofertado !== somaItens.valor
+              ? 'border-brass/50 bg-brass-pale/60'
+              : 'border-forest/25 bg-forest-mist/50'
+          }`}
+        >
+          <div className="flex flex-col gap-0.5">
+            <span className={CLASSE_ROTULO}>Soma dos itens (unitário × quantidade)</span>
+            <span className="text-xl font-bold text-forest-deep">{formatarMoeda(somaItens.valor)}</span>
+            {!somaItens.todos && <span className="text-xs text-ink-soft">faltam preços unitários em alguns itens</span>}
+            {somaItens.todos && ofertado != null && ofertado === somaItens.valor && (
+              <span className="text-sm font-semibold text-forest-deep">✓ confere com o total informado</span>
+            )}
+            {somaItens.todos && ofertado != null && ofertado !== somaItens.valor && (
+              <span className="text-sm font-semibold text-brass">
+                difere do total informado em {formatarMoeda(Math.abs(somaItens.valor - ofertado))}
+              </span>
+            )}
+          </div>
+          {somaItens.todos && ofertado !== somaItens.valor && (
+            <button
+              type="button"
+              onClick={() => onChange('valorOfertadoTexto', numeroParaCampoMoeda(somaItens.valor))}
+              className="min-h-11 rounded-md border border-forest bg-white px-4 text-sm font-semibold text-forest-deep hover:bg-forest-mist"
+            >
+              Usar a soma como total
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <span className={CLASSE_ROTULO}>Resultado *</span>
@@ -645,6 +720,12 @@ function CartaoLote({
                   </option>
                 ))}
               </select>
+              {vencedorAcimaDoMinimo === true && (
+                <span className="text-xs text-ink-soft">o vencedor ficou igual ou acima do nosso mínimo: perda evitável</span>
+              )}
+              {vencedorAcimaDoMinimo === false && (
+                <span className="text-xs text-ink-soft">o vencedor ficou abaixo do nosso mínimo: fora de mercado</span>
+              )}
             </div>
           )}
 
@@ -665,64 +746,96 @@ function CartaoLote({
                 ))}
               </select>
               <span className="text-xs text-ink-soft">alimenta o relatório "Perdas na habilitação"</span>
+              {valores.motivoHabilitacao === 'outro' && (
+                <label className="mt-1 flex flex-col gap-1.5">
+                  <span className={CLASSE_ROTULO}>Justificativa (opcional)</span>
+                  <input
+                    type="text"
+                    aria-label="Justificativa do motivo Outro"
+                    value={valores.justificativaOutro}
+                    onChange={(e) => onChange('justificativaOutro', e.target.value)}
+                    placeholder="Explique o motivo"
+                    className={CLASSE_CAMPO}
+                  />
+                </label>
+              )}
             </div>
           )}
         </div>
       )}
 
       {!ehItem && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <button
             type="button"
             onClick={onAlternarItens}
-            className="flex items-center gap-1.5 self-start text-left text-sm font-semibold text-forest-deep hover:underline"
+            aria-expanded={itensAbertos}
+            className="flex min-h-11 items-center gap-2 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-left text-base font-semibold text-forest-deep hover:bg-forest-mist"
           >
-            <span className="text-ink-soft">{itensAbertos ? '▾' : '▸'}</span>
-            Ver itens ({unidade.itens.length})
+            <span aria-hidden="true">{itensAbertos ? '▾' : '▸'}</span>
+            {itensAbertos ? 'Ocultar itens' : 'Ver itens'} ({unidade.itens.length})
           </button>
           {itensAbertos && (
-            <div className="flex flex-col gap-2.5">
-              {unidade.itens.map(({ item, minimoUnitario }) => (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-[minmax(220px,2fr)_repeat(3,minmax(110px,1fr))] items-start gap-3 border-t border-dashed border-forest/20 px-1 pt-3 text-[13px]"
-                >
-                  <span>
-                    <strong className="block font-semibold">
-                      Item {item.numero}
-                      <span className="ml-1 font-normal text-ink-soft">· Qtd. {formatarNumero(item.quantidade)}</span>
-                    </strong>
-                    <DescricaoComVerMais
-                      texto={item.descricao}
-                      expandida={descricoesExpandidas.has(item.id)}
-                      onAlternar={() => onAlternarDescricao(item.id)}
-                    />
-                    <span className="text-ink-soft">
-                      {item.propostaCliente?.marca || '—'} · {item.propostaCliente?.modelo || '—'}
-                    </span>
-                  </span>
-                  <span>Ref. unit.: {item.precoReferencia > 0 ? formatarMoeda(item.precoReferencia) : '—'}</span>
-                  <span>Mín. unit.: {minimoUnitario > 0 ? formatarMoeda(minimoUnitario) : '—'}</span>
-                  <label className="flex flex-col gap-1">
-                    <span className="text-ink-soft">Preço final unitário (opcional)</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={`Preço final unitário do item ${item.numero}`}
-                      value={valores.precosUnitarios[item.id] ?? ''}
-                      onChange={(e) => onChangePrecoUnitario(item.id, e.target.value)}
-                      onBlur={() =>
-                        onChangePrecoUnitario(
-                          item.id,
-                          numeroParaCampoMoeda(campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2)),
-                        )
-                      }
-                      placeholder="R$ 0,00"
-                      className={CLASSE_CAMPO}
-                    />
-                  </label>
-                </div>
-              ))}
+            <div className="flex flex-col gap-3">
+              {unidade.itens.map(({ item, minimoUnitario }) => {
+                const unit = campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2);
+                return (
+                  <div key={item.id} className="flex flex-col gap-3 rounded-lg border border-forest/20 bg-white p-4">
+                    <div className="text-[13px]">
+                      <strong className="block text-sm font-semibold text-ink">
+                        Item {item.numero}
+                        <span className="ml-1 font-normal text-ink-soft">· Qtd. {formatarNumero(item.quantidade)}</span>
+                      </strong>
+                      <DescricaoComVerMais
+                        texto={item.descricao}
+                        expandida={descricoesExpandidas.has(item.id)}
+                        onAlternar={() => onAlternarDescricao(item.id)}
+                      />
+                      <span className="text-ink-soft">
+                        {item.propostaCliente?.marca || '—'} · {item.propostaCliente?.modelo || '—'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+                      <div className="flex flex-col gap-1 rounded-md border border-ink-soft/15 bg-paper px-3 py-2">
+                        <span className={CLASSE_ROTULO}>Ref. unit.</span>
+                        <span className="text-sm font-semibold text-ink">
+                          {item.precoReferencia > 0 ? formatarMoeda(item.precoReferencia) : '—'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1 rounded-md border border-ink-soft/15 bg-paper px-3 py-2">
+                        <span className={CLASSE_ROTULO}>Mín. unit. (c/ frete)</span>
+                        <span className="text-sm font-semibold text-ink">
+                          {minimoUnitario > 0 ? formatarMoeda(minimoUnitario) : '—'}
+                        </span>
+                      </div>
+                      <label className="flex flex-col gap-1">
+                        <span className={CLASSE_ROTULO}>Preço final unitário (opcional)</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Preço final unitário do item ${item.numero}`}
+                          value={valores.precosUnitarios[item.id] ?? ''}
+                          onChange={(e) => onChangePrecoUnitario(item.id, e.target.value)}
+                          onBlur={() =>
+                            onChangePrecoUnitario(
+                              item.id,
+                              numeroParaCampoMoeda(campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2)),
+                            )
+                          }
+                          placeholder="R$ 0,00"
+                          className={CLASSE_CAMPO}
+                        />
+                      </label>
+                      <div className="flex flex-col gap-1 rounded-md border border-forest/25 bg-forest-mist/50 px-3 py-2">
+                        <span className={CLASSE_ROTULO}>Total do item</span>
+                        <span className="text-sm font-bold text-forest-deep">
+                          {unit != null ? formatarMoeda(unit * item.quantidade) : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -855,6 +968,7 @@ export function DisputaFormModal({
         marcaVencedor: linha.marcaVencedora ?? '',
         motivoPerdaEvitavel: linha.motivoPerdaEvitavel ?? '',
         motivoHabilitacao: linha.motivoPerdaHabilitacao ?? '',
+        justificativaOutro: linha.motivoPerdaHabilitacao === 'outro' ? (linha.observacao ?? '') : '',
         precosUnitarios: precos,
       };
     });
@@ -1004,6 +1118,10 @@ export function DisputaFormModal({
         marcaVencedora: comVencedor && ehItem && v.marcaVencedor.trim() ? v.marcaVencedor.trim() : undefined,
         motivoPerdaEvitavel: v.resultado === 'nao_arrematado' && v.motivoPerdaEvitavel ? v.motivoPerdaEvitavel : undefined,
         motivoPerdaHabilitacao: emHabilitacao && v.motivoHabilitacao ? v.motivoHabilitacao : undefined,
+        observacao:
+          emHabilitacao && v.motivoHabilitacao === 'outro' && v.justificativaOutro.trim()
+            ? v.justificativaOutro.trim()
+            : undefined,
         motivoPerda:
           v.resultado === 'desclassificado'
             ? 'desclassificado_proposta'
@@ -1022,17 +1140,6 @@ export function DisputaFormModal({
       setErroSalvar('Informe se o cliente participou ("Participamos?").');
       return;
     }
-    if (participou === false) {
-      if (!motivoNaoParticipacao) {
-        setErroSalvar('Informe o motivo de não ter participado.');
-        return;
-      }
-      if (motivoNaoParticipacao === 'outro' && !motivoNaoParticipacaoOutro.trim()) {
-        setErroSalvar('Explique o motivo escolhido como "Outro".');
-        return;
-      }
-    }
-
     let itens: DisputaResultadoLinhaFormData[] = [];
     if (participou) {
       const montadas = montarLinhas();
@@ -1094,6 +1201,7 @@ export function DisputaFormModal({
   // -------------------------------------------------------------------------
   const resumo = useMemo(() => {
     const totalReferencia = unidades.reduce((soma, u) => soma + u.totalReferencia, 0);
+    const totalMinimoGeral = unidades.reduce((soma, u) => soma + (u.totalMinimo ?? 0), 0);
     let totalOfertado = 0;
     let minimoDosPreenchidos = 0;
     let totalArrematado = 0;
@@ -1113,7 +1221,7 @@ export function DisputaFormModal({
     });
     const percentual = algumPreenchido && minimoDosPreenchidos > 0 ? (totalOfertado / minimoDosPreenchidos - 1) * 100 : null;
     const diferenca = algumPreenchido && minimoDosPreenchidos > 0 ? totalOfertado - minimoDosPreenchidos : null;
-    return { totalReferencia, totalOfertado, minimoDosPreenchidos, totalArrematado, algumPreenchido, algumArrematado, percentual, diferenca };
+    return { totalReferencia, totalMinimoGeral, totalOfertado, minimoDosPreenchidos, totalArrematado, algumPreenchido, algumArrematado, percentual, diferenca };
   }, [unidades, valoresPorUnidade]);
 
   const diferencaTexto =
@@ -1151,10 +1259,7 @@ export function DisputaFormModal({
         {/* Cabeçalho: modalidade e número; abaixo, cliente · portal · forma de
             disputa (vêm do cadastro da licitação, sem seletor aqui). */}
         <div className="rounded-md border border-ink-soft/15 bg-paper px-4 py-3 text-[13px]">
-          <div className="font-semibold text-ink">
-            {[licitacao?.modalidade, licitacao?.numeroPregao ? `nº ${licitacao.numeroPregao}` : ''].filter(Boolean).join(' ') ||
-              numeroPregaoReferencia}
-          </div>
+          <div className="font-semibold text-ink">{licitacao?.numeroPregao || numeroPregaoReferencia}</div>
           <div className="mt-0.5 text-ink-soft">
             {[clienteNome, licitacao?.portal, formaDisputaTexto].filter(Boolean).join(' · ') || '—'}
           </div>
@@ -1162,8 +1267,8 @@ export function DisputaFormModal({
 
         {/* Linha de resumo automática + selo calculado. */}
         {participou !== null && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border border-ink-soft/15 bg-white px-4 py-3">
-            <span className="text-[13px] text-ink">{resumoDaLinha}</span>
+          <div className="flex flex-wrap items-center gap-3 rounded-md border border-forest/20 bg-forest-mist/50 px-4 py-3">
+            <span className="text-[13px] font-semibold text-ink">{resumoDaLinha}</span>
             {seloCalculado && (
               <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${SELO_ESTILO[seloCalculado]}`}>
                 {SELO_RESULTADO_LABEL[seloCalculado].toUpperCase()}
@@ -1176,7 +1281,7 @@ export function DisputaFormModal({
         {/* ------------------------------------------------------------------
             1. Participação
            ------------------------------------------------------------------ */}
-        <section className="flex flex-col gap-4">
+        <section className="flex flex-col gap-4 rounded-2xl border border-ink-soft/15 bg-white px-5 py-4 shadow-soft">
           <div className="flex flex-wrap items-baseline gap-3">
             <h2 className="font-display text-lg text-forest-deep">1. Participação</h2>
             <span className="text-[13px] text-ink-soft">o cliente participou da disputa?</span>
@@ -1209,6 +1314,26 @@ export function DisputaFormModal({
               </div>
             </div>
 
+            <label className="flex flex-col gap-1.5">
+              <span className={CLASSE_ROTULO}>Motivo (só se "Não", opcional)</span>
+              <select
+                aria-label="Motivo de não participação"
+                value={participou === false ? motivoNaoParticipacao : ''}
+                onChange={(e) => setMotivoNaoParticipacao(e.target.value)}
+                disabled={participou !== false}
+                className={CLASSE_CAMPO}
+              >
+                <option value="">
+                  {participou === false ? 'Selecione (opcional)' : MOTIVOS_ESCOLHIDOS_CLIENTE.map((m) => m.rotulo).join(' · ')}
+                </option>
+                {MOTIVOS_ESCOLHIDOS_CLIENTE.map((motivo) => (
+                  <option key={motivo.chave} value={motivo.chave}>
+                    {motivo.rotulo}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <div className="flex flex-col gap-1.5">
               <span className={CLASSE_ROTULO}>Data/hora da sessão</span>
               <CampoDataHora
@@ -1217,29 +1342,11 @@ export function DisputaFormModal({
                 onChange={(valor) => atualizarCampo('dataSessaoRealizada', valor ? new Date(valor).toISOString() : undefined)}
                 className={CLASSE_CAMPO}
               />
+              <span className="text-xs text-ink-soft">vem do cadastro; pode ser editado</span>
             </div>
-
-            {participou === false && (
-              <label className="flex flex-col gap-1.5">
-                <span className={CLASSE_ROTULO}>Motivo *</span>
-                <select
-                  aria-label="Motivo de não participação"
-                  value={motivoNaoParticipacao}
-                  onChange={(e) => setMotivoNaoParticipacao(e.target.value)}
-                  className={CLASSE_CAMPO}
-                >
-                  <option value="">Selecione</option>
-                  {MOTIVOS_ESCOLHIDOS_CLIENTE.map((motivo) => (
-                    <option key={motivo.chave} value={motivo.chave}>
-                      {motivo.rotulo}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             {participou === false && motivoNaoParticipacao === 'outro' && (
               <label className="flex flex-col gap-1.5">
-                <span className={CLASSE_ROTULO}>Explique o motivo *</span>
+                <span className={CLASSE_ROTULO}>Explique o motivo (opcional)</span>
                 <input
                   type="text"
                   value={motivoNaoParticipacaoOutro}
@@ -1255,7 +1362,7 @@ export function DisputaFormModal({
             2. Resultado por lote/item
            ------------------------------------------------------------------ */}
         {participou === true && (
-          <section className="flex flex-col gap-4">
+          <section className="flex flex-col gap-4 rounded-2xl border border-ink-soft/15 bg-white px-5 py-4 shadow-soft">
             <div className="flex flex-wrap items-baseline gap-3">
               <h2 className="font-display text-lg text-forest-deep">2. Resultado por lote/item</h2>
               <span className="text-[13px] text-ink-soft">como o cliente ficou em cada lote ou item</span>
@@ -1324,6 +1431,9 @@ export function DisputaFormModal({
                 <span className="text-base font-semibold text-forest-deep">
                   {resumo.algumPreenchido && resumo.minimoDosPreenchidos > 0 ? formatarMoeda(resumo.minimoDosPreenchidos) : '—'}
                 </span>
+                {resumo.totalMinimoGeral > 0 && (
+                  <span className="text-[11px] text-ink-soft">de {formatarMoeda(resumo.totalMinimoGeral)} no total</span>
+                )}
               </div>
               <div className="flex flex-col gap-1">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Margem s/ mínimo</span>
@@ -1369,34 +1479,40 @@ export function DisputaFormModal({
         )}
 
         {andamentoAberto && (
-          <section className="flex flex-col gap-4">
+          <section className="flex flex-col gap-4 rounded-2xl border border-ink-soft/15 bg-white px-5 py-4 shadow-soft">
             <div className="flex flex-wrap items-baseline gap-3">
               <h2 className="font-display text-lg text-forest-deep">4. Andamento</h2>
-              <span className="text-[13px] text-ink-soft">em que fase o processo está no órgão</span>
+              <span className="text-[13px] text-ink-soft">aparece só se algum lote estiver arrematado</span>
             </div>
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[18px]">
-              <label className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 md:col-span-2">
                 <span className={CLASSE_ROTULO}>Situação *</span>
-                <select
-                  aria-label="Situação do processo"
-                  value={situacao}
-                  onChange={(e) => {
-                    const nova = e.target.value as SituacaoProcesso;
-                    setSituacao(nova);
-                    if (situacaoSemAcaoPendente(nova)) {
-                      atualizarCampo('acaoPendente', 'nenhuma');
-                      setPrazoAcaoTexto('');
-                    }
-                  }}
-                  className={`${CLASSE_CAMPO} !border-2 !border-forest`}
-                >
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Situação do processo">
                   {situacoesDisponiveis.map((valor) => (
-                    <option key={valor} value={valor}>
+                    <button
+                      key={valor}
+                      type="button"
+                      aria-pressed={situacao === valor}
+                      onClick={() => {
+                        setSituacao(valor);
+                        if (situacaoSemAcaoPendente(valor)) {
+                          atualizarCampo('acaoPendente', 'nenhuma');
+                          setPrazoAcaoTexto('');
+                        }
+                      }}
+                      className={`${CLASSE_BOTAO_BASE} ${
+                        situacao === valor
+                          ? valor === 'cancelada'
+                            ? CLASSE_BOTAO_ON_PERDA
+                            : CLASSE_BOTAO_ON
+                          : CLASSE_BOTAO_OFF
+                      }`}
+                    >
                       {SITUACAO_PROCESSO_LABEL[valor]}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
                 {!temArrematado && cancelada && (
                   <button
                     type="button"
@@ -1406,39 +1522,47 @@ export function DisputaFormModal({
                     Remover o cancelamento
                   </button>
                 )}
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <span className={CLASSE_ROTULO}>Motivo do cancelamento {cancelada ? '*' : ''}</span>
+                <select
+                  aria-label="Motivo do cancelamento"
+                  value={cancelada ? motivoCancelamento : ''}
+                  onChange={(e) => setMotivoCancelamento(e.target.value as MotivoCancelamento | '')}
+                  disabled={!cancelada}
+                  className={CLASSE_CAMPO}
+                >
+                  <option value="">
+                    {cancelada
+                      ? 'Selecione'
+                      : (Object.keys(MOTIVO_CANCELAMENTO_LABEL) as MotivoCancelamento[])
+                          .map((v) => MOTIVO_CANCELAMENTO_LABEL[v])
+                          .join(' · ')}
+                  </option>
+                  {(Object.keys(MOTIVO_CANCELAMENTO_LABEL) as MotivoCancelamento[]).map((valor) => (
+                    <option key={valor} value={valor}>
+                      {MOTIVO_CANCELAMENTO_LABEL[valor]}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs text-ink-soft">só se a situação for "Cancelada"</span>
               </label>
 
-              {cancelada && (
-                <label className="flex flex-col gap-1.5">
-                  <span className={CLASSE_ROTULO}>Motivo do cancelamento *</span>
-                  <select
-                    aria-label="Motivo do cancelamento"
-                    value={motivoCancelamento}
-                    onChange={(e) => setMotivoCancelamento(e.target.value as MotivoCancelamento | '')}
-                    className={CLASSE_CAMPO}
-                  >
-                    <option value="">Selecione</option>
-                    {(Object.keys(MOTIVO_CANCELAMENTO_LABEL) as MotivoCancelamento[]).map((valor) => (
-                      <option key={valor} value={valor}>
-                        {MOTIVO_CANCELAMENTO_LABEL[valor]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {homologada && (
-                <label className="flex flex-col gap-1.5">
-                  <span className={CLASSE_ROTULO}>Homologada em *</span>
-                  <input
-                    type="date"
-                    value={dataHomologacao}
-                    onChange={(e) => setDataHomologacao(e.target.value)}
-                    className={CLASSE_CAMPO}
-                  />
-                  <span className="text-xs text-ink-soft">com a data, os lotes arrematados passam a GANHO definitivo</span>
-                </label>
-              )}
+              <label className="flex flex-col gap-1.5">
+                <span className={CLASSE_ROTULO}>Homologada em {homologada ? '*' : ''}</span>
+                <input
+                  type="date"
+                  aria-label="Homologada em"
+                  value={homologada ? dataHomologacao : ''}
+                  onChange={(e) => setDataHomologacao(e.target.value)}
+                  disabled={!homologada}
+                  className={CLASSE_CAMPO}
+                />
+                <span className="text-xs text-ink-soft">
+                  só se "Homologada"; ao preencher, o sistema marca GANHOU nos lotes arrematados
+                </span>
+              </label>
             </div>
 
             {/* Próxima ação + prazo: transformam a tela em acompanhamento. */}
@@ -1489,10 +1613,11 @@ export function DisputaFormModal({
         {/* ------------------------------------------------------------------
             5. Observação
            ------------------------------------------------------------------ */}
-        <section className="flex flex-col gap-2">
+        <section className="flex flex-col gap-2 rounded-2xl border border-ink-soft/15 bg-white px-5 py-4 shadow-soft">
           <h2 className="font-display text-lg text-forest-deep">{participou === true ? '5. Observação' : 'Observação'}</h2>
           <textarea
             aria-label="Observação"
+            placeholder="Anotações livres sobre a disputa"
             rows={3}
             value={form.observacoes}
             onChange={(e) => atualizarCampo('observacoes', e.target.value)}
