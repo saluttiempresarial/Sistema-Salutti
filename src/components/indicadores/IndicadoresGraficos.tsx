@@ -10,7 +10,7 @@
 // dourado para alertas/comparações — nunca só a cor carrega o sentido: todo
 // gráfico tem legenda e valores no rótulo ou na dica.
 
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Bar,
@@ -57,6 +57,7 @@ import type { PontoSerieResumo } from './FaixaIndicadoresResumo'
 import { BarrasResultado, CartaoVisao, FunilPeriodo, RankingOrgaos, RoscaResultados } from './VisaoGeralBlocos'
 import { MOTIVO_PERDA_EVITAVEL_LABEL } from '../../types/disputa'
 import { formatarDataHora, formatarMoeda, formatarNumero } from '../../utils/prazoUtils'
+import { leituraDaAba } from '../../utils/leituraIndicadores'
 
 const COR_GANHO = '#0B5C3C' // forest
 const COR_REFERENCIA = '#9CC9B0' // forest claro
@@ -90,11 +91,11 @@ function Cartao({
   children: ReactNode
   className?: string
 }) {
-  const ocultarVazios = useContext(OcultarVaziosContexto)
   return (
     <section
       className={`h-full rounded-2xl border border-ink-soft/10 bg-white p-5 shadow-soft ${
-        ocultarVazios ? 'has-[>div>[data-vazio]]:hidden' : ''
+        // Sem dados: o cartão não aparece (só aparece o que tem resultado).
+        'has-[>div>[data-vazio]]:hidden'
       } ${className}`}
     >
       <h3 className="font-display text-base font-semibold text-ink">{titulo}</h3>
@@ -104,9 +105,43 @@ function Cartao({
   )
 }
 
+/** Descrição longa de item (texto do edital): mostra 2 linhas e "ver mais". */
+function RotuloRecolhivel({ texto, limite = 110 }: { texto: string; limite?: number }) {
+  const [aberto, setAberto] = useState(false)
+  if (texto.length <= limite) return <>{texto}</>
+  return (
+    <span>
+      <span className={aberto ? 'block' : 'line-clamp-2'}>{texto}</span>
+      <button
+        type="button"
+        onClick={() => setAberto((v) => !v)}
+        aria-expanded={aberto}
+        className="mt-0.5 font-body text-xs font-semibold text-forest hover:underline"
+      >
+        {aberto ? 'ver menos' : 'ver mais'}
+      </button>
+    </span>
+  )
+}
+
+/** Quando a única "família" é "Sem família", a lista só repete o número grande. */
+function soSemFamilia(lista: ReadonlyArray<{ nome: string }>): boolean {
+  return lista.length > 0 && lista.every((x) => x.nome === 'Sem família')
+}
+
+/** Aviso de amostra pequena: um percentual calculado com poucos itens engana. */
+function AvisoAmostra({ n, minimo = 5 }: { n: number; minimo?: number }) {
+  if (n >= minimo) return null
+  return (
+    <p className="mt-2 font-body text-xs text-ink-soft">
+      Amostra pequena ({formatarNumero(n)} {n === 1 ? 'item' : 'itens'}): leia o percentual com cautela.
+    </p>
+  )
+}
+
 function SemDados({ texto = 'Sem dados para os filtros escolhidos.' }: { texto?: string }) {
   return (
-    <p data-vazio className="py-3 text-center font-body text-sm text-ink-soft">
+    <p data-vazio className="py-1 text-center font-body text-sm text-ink-soft">
       {texto}
     </p>
   )
@@ -535,13 +570,18 @@ function GanhoSobreMinimoBloco({ dados }: { dados: IndicadoresAdmin['ganhoSobreM
   return (
     <div>
       <p className="font-display text-4xl font-semibold text-forest-deep">{formatarPercentual(dados.geral)}</p>
+      {/* Negativo = vendemos ABAIXO do mínimo do cliente: o texto diz isso por extenso. */}
       <p className="font-body text-sm text-ink-soft">
-        acima do mínimo com frete (média ponderada pelo valor), nos itens ganhos
+        {dados.geral !== null && dados.geral < 0
+          ? 'abaixo do mínimo com frete (média ponderada pelo valor), nos itens ganhos: vendemos por menos que o mínimo do cliente'
+          : 'acima do mínimo com frete (média ponderada pelo valor), nos itens ganhos'}
       </p>
       <p className="mt-2 font-body text-sm text-ink">
-        <strong>{formatarMoeda(dados.valorGanho)}</strong> acima do mínimo em{' '}
+        <strong>{formatarMoeda(Math.abs(dados.valorGanho))}</strong>{' '}
+        {dados.valorGanho < 0 ? 'abaixo do mínimo' : 'acima do mínimo'} em{' '}
         <strong>{formatarMoeda(dados.valorFechado)}</strong> fechados
       </p>
+      <AvisoAmostra n={dados.faixas.noLimite + dados.faixas.saudavel + dados.faixas.forte} />
       <div className="mt-4 grid grid-cols-3 gap-2 text-center font-body text-xs">
         <div className="rounded-xl bg-forest-mist/70 p-3">
           <p className="font-display text-xl text-ink">{formatarNumero(dados.faixas.noLimite)}</p>
@@ -580,9 +620,9 @@ function GanhoSobreMinimoBloco({ dados }: { dados: IndicadoresAdmin['ganhoSobreM
           </ul>
         </div>
       )}
-      <p className="mt-4 font-body text-xs font-semibold text-ink-soft">Por família</p>
+      {!soSemFamilia(linhas) && <p className="mt-4 font-body text-xs font-semibold text-ink-soft">Por família</p>}
       <ul className="mt-2 space-y-2">
-        {linhas.map((l) => (
+        {(soSemFamilia(linhas) ? [] : linhas).map((l) => (
           <li key={l.chave} className="font-body text-sm">
             <div className="flex justify-between">
               <span className="text-ink">
@@ -698,7 +738,9 @@ function PerdasEvitaveisBloco({ dados }: { dados: IndicadoresAdmin['perdasEvitav
                   {l.numeroPregao}
                   <div className="text-xs text-ink-soft">{l.cliente}</div>
                 </td>
-                <td className="py-2.5 px-3 text-ink">{l.rotulo}</td>
+                <td className="py-2.5 px-3 text-ink">
+                  <RotuloRecolhivel texto={l.rotulo} />
+                </td>
                 <td className="py-2.5 px-3 text-right text-ink">{l.valorNosso != null ? formatarMoeda(l.valorNosso) : '—'}</td>
                 <td className="py-2.5 px-3 text-right text-ink">
                   {formatarMoeda(l.valorVencedor)}
@@ -763,6 +805,7 @@ function DistanciaDerrotaBloco({ dados }: { dados: DistanciaDerrota }) {
         acima do valor do vencedor, em média, nas perdas por preço ({formatarNumero(dados.quantidade)}{' '}
         {dados.quantidade === 1 ? 'item ou grupo' : 'itens e grupos'})
       </p>
+      <AvisoAmostra n={dados.quantidade} />
       <p className="mt-2 font-body text-sm text-ink">
         <strong style={{ color: COR_ALERTA }}>{formatarMoeda(dados.valorAcima)}</strong> acima do vencedor, somados no período
       </p>
@@ -800,7 +843,7 @@ function DistanciaDerrotaBloco({ dados }: { dados: DistanciaDerrota }) {
         </div>
       )}
 
-      {dados.porFamilia.some((f) => f.percentual !== null) && (
+      {dados.porFamilia.some((f) => f.percentual !== null) && !soSemFamilia(dados.porFamilia) && (
         <div className="mt-4">
           <p className="font-body text-xs font-semibold text-ink-soft">Por família</p>
           <ul className="mt-2 space-y-1">
@@ -840,7 +883,9 @@ function DistanciaDerrotaBloco({ dados }: { dados: DistanciaDerrota }) {
                         {l.orgao} · {l.cliente}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-ink">{l.rotulo}</td>
+                    <td className="py-2.5 px-3 text-ink">
+                  <RotuloRecolhivel texto={l.rotulo} />
+                </td>
                     <td className="py-2.5 px-3 text-right text-ink">
                       {formatarMoeda(l.valorNosso)}
                       <div className="text-xs text-ink-soft">+{formatarPercentual(l.percentual)}</div>
@@ -902,7 +947,9 @@ function PerdasHabilitacaoBloco({ dados }: { dados: IndicadoresAdmin['perdasHabi
                     {l.orgao} · {l.cliente}
                   </div>
                 </td>
-                <td className="py-2.5 px-3 text-ink">{l.rotulo}</td>
+                <td className="py-2.5 px-3 text-ink">
+                  <RotuloRecolhivel texto={l.rotulo} />
+                </td>
                 <td className="py-2.5 px-3 text-ink">
                   {l.etapa}
                   <div className="text-xs text-ink-soft">{l.motivo}</div>
@@ -936,7 +983,7 @@ function VitoriasConvocacaoBloco({ dados }: { dados: IndicadoresAdmin['vitoriasC
         {dados.linhas.map((l, i) => (
           <li key={`${l.licitacaoId}-${l.rotulo}-${i}`} className="flex justify-between gap-3 font-body text-sm">
             <span className="text-ink">
-              {l.numeroPregao} · {l.rotulo}
+              {l.numeroPregao} · <RotuloRecolhivel texto={l.rotulo} />
               <span className="block text-xs text-ink-soft">
                 {l.orgao} · {l.cliente}
                 {!l.definitiva && ' · provisória'}
@@ -959,7 +1006,7 @@ function AlertaAcompanhamentoBloco({ dados }: { dados: IndicadoresAdmin['alertaA
       {dados.map((l, i) => (
         <li key={`${l.licitacaoId}-${l.rotulo}-${i}`} className="flex justify-between gap-3 font-body text-sm">
           <span className="text-ink">
-            {l.numeroPregao} · {l.rotulo}
+            {l.numeroPregao} · <RotuloRecolhivel texto={l.rotulo} />
             <span className="block text-xs text-ink-soft">
               {l.orgao} · {l.cliente} · 1º lugar: {l.nomeVencedor}
               {l.valorVencedor != null ? ` (${formatarMoeda(l.valorVencedor)})` : ''}
@@ -1068,8 +1115,9 @@ function PercentualPorFamiliaBloco({
           {dados.quantidade === 1 ? 'item ou grupo' : 'itens e grupos'})
         </p>
       )}
+      <AvisoAmostra n={dados.quantidade} />
       <ul className="mt-4 space-y-2">
-        {linhas.map((l) => (
+        {(soSemFamilia(linhas) ? [] : linhas).map((l) => (
           <li key={l.chave} className="font-body text-sm">
             <div className="flex justify-between">
               <span className="text-ink">
@@ -1119,6 +1167,7 @@ function ForaDeMercadoBloco({ dados }: { dados: ForaDeMercado }) {
         {formatarNumero(dados.quantidade)} de {formatarNumero(dados.baseComVencedor)} itens perdidos tiveram vencedor
         abaixo do mínimo do cliente
       </p>
+      <AvisoAmostra n={dados.baseComVencedor} />
       {dados.distanciaMedia !== null && (
         <p className="mt-1 font-body text-sm text-ink-soft">
           Em média, o vencedor ficou {formatarPercentual(dados.distanciaMedia)} abaixo do mínimo com frete.
@@ -1155,7 +1204,8 @@ function ForaDeMercadoBloco({ dados }: { dados: ForaDeMercado }) {
         ['Famílias mais recorrentes', dados.porFamilia],
         ['Marcas mais recorrentes', dados.porMarca],
       ].map(([titulo, lista]) =>
-        (lista as ForaDeMercadoGrupo[]).length > 0 ? (
+        (lista as ForaDeMercadoGrupo[]).length > 0 &&
+        !(titulo === 'Famílias mais recorrentes' && soSemFamilia(lista as ForaDeMercadoGrupo[])) ? (
           <div key={titulo as string} className="mt-4">
             <p className="font-body text-xs font-semibold text-ink-soft">{titulo as string}</p>
             <ul className="mt-2 space-y-1">
@@ -1173,18 +1223,32 @@ function ForaDeMercadoBloco({ dados }: { dados: ForaDeMercado }) {
       )}
       <ul className="mt-4 divide-y divide-ink-soft/10">
         {visiveis.map((l, i) => (
-          <li key={`${l.licitacaoId}-${l.rotulo}-${i}`} className="py-2 font-body text-sm">
+          <li key={`${l.licitacaoId}-${l.rotulo}-${i}`} className="py-3 font-body text-sm">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-ink">
-                {l.numeroPregao} <span className="text-ink-soft">· {l.rotulo}</span>
-              </span>
+              <span className="font-semibold text-ink">{l.numeroPregao}</span>
               <strong className="shrink-0" style={{ color: COR_ALERTA }}>
                 {formatarPercentual(l.percentualAbaixo)} abaixo
               </strong>
             </div>
-            <div className="text-xs text-ink-soft">
-              Vencedor {formatarMoeda(l.valorVencedor)} · nosso mínimo c/ frete {formatarMoeda(l.valorMinimo)}
+            <div className="mt-0.5 text-[13px] text-ink-soft">
+              <RotuloRecolhivel texto={l.rotulo} />
             </div>
+            <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-lg bg-forest-mist/60 px-3 py-2">
+                <dt className="text-ink-soft">Nosso mínimo c/ frete</dt>
+                <dd className="font-semibold text-ink">{formatarMoeda(l.valorMinimo)}</dd>
+              </div>
+              <div className="rounded-lg bg-forest-mist/60 px-3 py-2">
+                <dt className="text-ink-soft">Vencedor</dt>
+                <dd className="font-semibold text-ink">{formatarMoeda(l.valorVencedor)}</dd>
+              </div>
+              <div className="rounded-lg bg-brass-pale/60 px-3 py-2">
+                <dt className="text-ink-soft">Diferença</dt>
+                <dd className="font-semibold" style={{ color: COR_ALERTA }}>
+                  {formatarMoeda(l.valorMinimo - l.valorVencedor)}
+                </dd>
+              </div>
+            </dl>
           </li>
         ))}
       </ul>
@@ -1797,7 +1861,6 @@ function UfEsferaBloco({ dados }: { dados: MercadoUfEsfera }) {
 
 function MotivosNaoParticipacaoBloco({ dados }: { dados: MotivosNaoParticipacao }) {
   if (dados.total === 0) return <SemDados texto="Nenhuma licitação sem participação nos filtros escolhidos." />
-  const maximo = Math.max(...dados.motivos.map((m) => m.quantidade), 1)
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="space-y-3">
@@ -1857,7 +1920,7 @@ function MotivosNaoParticipacaoBloco({ dados }: { dados: MotivosNaoParticipacao 
                 <div
                   className="h-3 rounded"
                   style={{
-                    width: `${Math.max((m.quantidade / maximo) * 100, 2)}%`,
+                    width: `${Math.max(m.percentual, 2)}%`,
                     backgroundColor: m.origem === 'cliente' ? COR_GANHO : COR_REFERENCIA,
                   }}
                 />
@@ -2100,6 +2163,19 @@ export function IndicadoresGraficos({
         </button>
       ))}
     </div>
+    {(() => {
+      const leitura = abaAtiva ? leituraDaAba(abaAtiva, indicadores) : null
+      return leitura ? (
+        <p className="mb-4 rounded-xl border border-forest/15 bg-forest-mist/40 px-4 py-3 font-body text-sm text-ink">{leitura}</p>
+      ) : null
+    })()}
+    {!visiveis && abaAtiva === 'preco' && indicadores.qualidadeDados.itensSemFamilia > 0 && (
+      <p className="mb-4 rounded-xl bg-brass-pale/60 px-4 py-3 font-body text-xs text-ink">
+        <strong>Atenção aos dados:</strong> {formatarNumero(indicadores.qualidadeDados.itensSemFamilia)} de{' '}
+        {formatarNumero(indicadores.qualidadeDados.itensCotados)} itens cotados estão sem família cadastrada. Os relatórios por
+        família agrupam esses itens em "Sem família"; preencha a família dos itens para a leitura ficar completa.
+      </p>
+    )}
     {abaAtiva === 'geral' && (
       <>
         <FaixaIndicadoresResumo atual={indicadores} anterior={anterior} serie={serieMensal} pode={(chave) => ver(chave)} />

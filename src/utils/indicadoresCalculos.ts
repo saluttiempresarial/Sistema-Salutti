@@ -448,6 +448,7 @@ export function montarUnidades(
           licitacaoId: licitacao.id,
           clienteId: licitacao.clienteId,
           tipo: 'item',
+          itemId: item.id,
           grupoId: itemDeGrupoComResultado ? item.grupoId : undefined,
           detalheDeGrupo: itemDeGrupoComResultado || undefined,
           rotulo: `${item.numero} — ${item.descricao}`,
@@ -1610,6 +1611,10 @@ export function calcularMarcas(
   const familiaCombina = (i: ItemLicitacao) =>
     !filtroFamilia || (filtroFamilia === FILTRO_SEM_FAMILIA ? !i.familiaId : i.familiaId === filtroFamilia);
 
+  // Itens já contados como cotados: garante que "ganhas" nunca passe de "cotadas"
+  // (ex.: item de grupo de um item só, tratado como ITEM na Disputa, ou item sem
+  // preço mínimo informado na proposta, mas que teve resultado).
+  const cotadosIds = new Set<string>();
   licitacoes.forEach((l) => {
     l.itens
       .filter(
@@ -1621,6 +1626,7 @@ export function calcularMarcas(
           (!filtroMarca || marcaDoItem(i) === filtroMarca)
       )
       .forEach((i) => {
+        cotadosIds.add(i.id);
         barra(i.propostaCliente?.marca).cotadas += 1;
         // Marcas que compõem cestas e kits também contam como cotadas (presença).
         (i.propostaCliente?.marcasComposicao ?? [])
@@ -1650,12 +1656,18 @@ export function calcularMarcas(
   unidades
     .filter((u) => u.tipo === 'item' && u.resultado === 'ganho' && !u.detalheDeGrupo && !u.categoriaServico)
     .forEach((u) => {
-      barra(u.marca).ganhas += 1;
-      (u.marcasComposicao ?? [])
-        .filter((m) => normalizarNome(m) !== normalizarNome(u.marca ?? ''))
-        .forEach((m) => {
-          barra(m).ganhas += 1;
+      const extras = (u.marcasComposicao ?? []).filter((m) => normalizarNome(m) !== normalizarNome(u.marca ?? ''));
+      if (u.itemId && !cotadosIds.has(u.itemId)) {
+        cotadosIds.add(u.itemId);
+        barra(u.marca).cotadas += 1;
+        extras.forEach((m) => {
+          barra(m).cotadas += 1;
         });
+      }
+      barra(u.marca).ganhas += 1;
+      extras.forEach((m) => {
+        barra(m).ganhas += 1;
+      });
     });
 
   return [...mapa.values()]
@@ -1802,6 +1814,16 @@ type DesfechoFinal = 'ganha' | 'perdida' | null;
  *  vale o status (que a própria disputa sincroniza). */
 function desfechoFinal(l: Licitacao, disputa: Disputa | undefined): DesfechoFinal {
   if (disputa) {
+    // Disputa no modelo novo (tem selo): só é DEFINITIVO o que foi homologado,
+    // igual ao Relatório principal e ao "Resultado das disputas". O selo
+    // "Perdeu" nasce antes da homologação e o status da licitação não volta
+    // atrás; por isso, sem homologação, não se usa o status como desfecho.
+    if (disputa.seloResultado) {
+      if (disputa.situacaoProcesso !== 'homologada') return null;
+      if (disputa.resultado === 'ganho' || disputa.resultado === 'homologado') return 'ganha';
+      if (disputa.resultado === 'perdido') return 'perdida';
+      return null;
+    }
     if (disputa.resultado === 'ganho' || disputa.resultado === 'homologado') return 'ganha';
     if (disputa.resultado === 'perdido') return 'perdida';
   }
@@ -1840,7 +1862,10 @@ export function calcularPipeline(licitacoes: Licitacao[], disputas: Disputa[], a
       if (desfechoFinal(l, disputa) === 'ganha') etapa.ganhas = (etapa.ganhas ?? 0) + 1;
       else etapa.perdidas = (etapa.perdidas ?? 0) + 1;
     }
-    if (fase === 'em_disputa' && new Date(dataDaLicitacao(l)) < agora) resultadoALancar += 1;
+    // "Resultado a lançar": sessão já passou e a disputa ainda não tem resultado
+    // informado (disputa com selo = resultado já lançado, mesmo sem homologação).
+    const resultadoJaLancado = !!disputa && (!!disputa.seloResultado || disputa.resultado !== 'em_andamento');
+    if (fase === 'em_disputa' && !resultadoJaLancado && new Date(dataDaLicitacao(l)) < agora) resultadoALancar += 1;
   });
 
   return { etapas, total: licitacoes.length, resultadoALancar };
@@ -2625,5 +2650,9 @@ export function calcularIndicadoresAdmin(
     mercadoUfEsfera: calcularMercadoUfEsfera(licitacoes, unidades),
     motivosNaoParticipacao: calcularMotivosNaoParticipacao(licitacoes, dados.clientes, agora),
     totalLicitacoes: licitacoes.length,
+    qualidadeDados: {
+      itensCotados: licitacoes.reduce((s, l) => s + l.itens.filter(itemTemProposta).length, 0),
+      itensSemFamilia: licitacoes.reduce((s, l) => s + l.itens.filter((i) => itemTemProposta(i) && !i.familiaId).length, 0),
+    },
   };
 }

@@ -926,6 +926,8 @@ export interface IndicadoresAdmin {
   motivosNaoParticipacao: MotivosNaoParticipacao;
   /** Quantidade de licitações consideradas após os filtros. */
   totalLicitacoes: number;
+  /** Qualidade dos dados que alimentam os relatórios por família. */
+  qualidadeDados: { itensCotados: number; itensSemFamilia: number };
 }
 
 /** Uma linha de resultado de disputa já resolvida (item ou grupo) com todos
@@ -934,6 +936,8 @@ export interface UnidadeResultado {
   licitacaoId: string;
   clienteId: string;
   tipo: 'item' | 'grupo';
+  /** Id do item (só quando tipo = 'item'). */
+  itemId?: string;
   rotulo: string;
   familiaId?: string; // só itens
   /** Marca informada pelo cliente na proposta (só itens). */

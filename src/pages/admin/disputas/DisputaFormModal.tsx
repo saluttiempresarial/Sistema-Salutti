@@ -49,6 +49,7 @@ import {
   DisputaFormData,
   DisputaResultadoLinha,
   DisputaResultadoLinhaFormData,
+  MarcaModeloItem,
   ClasseResultadoLote,
   ResultadoItemDisputa,
   MotivoPerdaEvitavel,
@@ -315,6 +316,8 @@ interface ValoresLote {
   justificativaOutro: string;
   // GRUPO: preço final unitário opcional por item (itemId → texto).
   precosUnitarios: Record<string, string>;
+  // GRUPO: marca e modelo por item (itemId → marca/modelo) — edital 6.3.
+  marcasItens: Record<string, MarcaModeloItem>;
 }
 
 const VALORES_VAZIOS: ValoresLote = {
@@ -329,6 +332,7 @@ const VALORES_VAZIOS: ValoresLote = {
   motivoHabilitacao: '',
   justificativaOutro: '',
   precosUnitarios: {},
+  marcasItens: {},
 };
 
 function totalOfertadoDaUnidade(unidade: UnidadeResultado, valores: ValoresLote | undefined): number | null {
@@ -386,6 +390,7 @@ interface CartaoLoteProps {
   valores: ValoresLote;
   onChange: <K extends keyof ValoresLote>(campo: K, valor: ValoresLote[K]) => void;
   onChangePrecoUnitario: (itemId: string, texto: string) => void;
+  onChangeMarcaItem: (itemId: string, campo: keyof MarcaModeloItem, texto: string) => void;
   itensAbertos: boolean;
   onAlternarItens: () => void;
   descricoesExpandidas: Set<string>;
@@ -422,6 +427,7 @@ function CartaoLote({
   valores,
   onChange,
   onChangePrecoUnitario,
+  onChangeMarcaItem,
   itensAbertos,
   onAlternarItens,
   descricoesExpandidas,
@@ -833,6 +839,30 @@ function CartaoLote({
                         </span>
                       </div>
                     </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1">
+                        <span className={CLASSE_ROTULO}>Marca (opcional)</span>
+                        <input
+                          type="text"
+                          aria-label={`Marca do item ${item.numero}`}
+                          value={valores.marcasItens[item.id]?.marca ?? ''}
+                          onChange={(e) => onChangeMarcaItem(item.id, 'marca', e.target.value)}
+                          maxLength={80}
+                          className={CLASSE_CAMPO}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className={CLASSE_ROTULO}>Modelo (opcional)</span>
+                        <input
+                          type="text"
+                          aria-label={`Modelo do item ${item.numero}`}
+                          value={valores.marcasItens[item.id]?.modelo ?? ''}
+                          onChange={(e) => onChangeMarcaItem(item.id, 'modelo', e.target.value)}
+                          maxLength={80}
+                          className={CLASSE_CAMPO}
+                        />
+                      </label>
+                    </div>
                   </div>
                 );
               })}
@@ -970,6 +1000,12 @@ export function DisputaFormModal({
         motivoHabilitacao: linha.motivoPerdaHabilitacao ?? '',
         justificativaOutro: linha.motivoPerdaHabilitacao === 'outro' ? (linha.observacao ?? '') : '',
         precosUnitarios: precos,
+        marcasItens: Object.fromEntries(
+          Object.entries(linha.marcasItens ?? {}).map(([itemId, mm]) => [
+            itemId,
+            { marca: mm.marca ?? '', modelo: mm.modelo ?? '' },
+          ]),
+        ),
       };
     });
     setValoresPorUnidade(valores);
@@ -1016,6 +1052,17 @@ export function DisputaFormModal({
     setValoresPorUnidade((atual) => {
       const base = atual[chave] ?? VALORES_VAZIOS;
       return { ...atual, [chave]: { ...base, precosUnitarios: { ...base.precosUnitarios, [itemId]: texto } } };
+    });
+  }
+
+  function atualizarMarcaItem(chave: string, itemId: string, campo: keyof MarcaModeloItem, texto: string) {
+    setValoresPorUnidade((atual) => {
+      const base = atual[chave] ?? VALORES_VAZIOS;
+      const anterior = base.marcasItens[itemId] ?? { marca: '', modelo: '' };
+      return {
+        ...atual,
+        [chave]: { ...base, marcasItens: { ...base.marcasItens, [itemId]: { ...anterior, [campo]: texto } } },
+      };
     });
   }
 
@@ -1106,6 +1153,15 @@ export function DisputaFormModal({
         });
       }
 
+      const marcasItens: Record<string, MarcaModeloItem> = {};
+      if (!ehItem) {
+        Object.entries(v.marcasItens).forEach(([itemId, mm]) => {
+          const marca = mm.marca.trim();
+          const modelo = mm.modelo.trim();
+          if (marca || modelo) marcasItens[itemId] = { marca, modelo };
+        });
+      }
+
       itens.push({
         ...(ehItem ? { itemId: unidade.chave } : { grupoId: unidade.chave }),
         posicao,
@@ -1129,6 +1185,7 @@ export function DisputaFormModal({
               ? 'inabilitado'
               : undefined,
         precosUnitariosItens: !ehItem && Object.keys(precosUnitarios).length > 0 ? precosUnitarios : undefined,
+        marcasItens: !ehItem && Object.keys(marcasItens).length > 0 ? marcasItens : undefined,
         vitoriaPorConvocacao: ehVitoriaPorConvocacao({ resultadoItem: v.resultado, posicao }),
       });
     }
@@ -1396,6 +1453,7 @@ export function DisputaFormModal({
                     valores={valoresPorUnidade[unidade.chave] ?? VALORES_VAZIOS}
                     onChange={(campo, valor) => atualizarValor(unidade.chave, campo, valor)}
                     onChangePrecoUnitario={(itemId, texto) => atualizarPrecoUnitario(unidade.chave, itemId, texto)}
+                    onChangeMarcaItem={(itemId, campo, texto) => atualizarMarcaItem(unidade.chave, itemId, campo, texto)}
                     itensAbertos={itensAbertos.has(unidade.chave)}
                     onAlternarItens={() => alternar('itens', unidade.chave)}
                     descricoesExpandidas={descricoesExpandidas}

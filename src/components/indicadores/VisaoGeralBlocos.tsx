@@ -28,7 +28,9 @@ export function CartaoVisao({
   className?: string
 }) {
   return (
-    <section className={`rounded-2xl border border-ink-soft/10 bg-white p-5 shadow-soft ${className}`}>
+    <section
+      className={`rounded-2xl border border-ink-soft/10 bg-white p-5 shadow-soft has-[>div>[data-vazio]]:hidden ${className}`}
+    >
       <h3 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
         {titulo}
         {ajuda && <InfoTooltip titulo={titulo} texto={ajuda} />}
@@ -51,7 +53,7 @@ export function FunilPeriodo({
   resultadoFiltro?: ResultadoLicitacaoFiltro
 }) {
   if (dados.cadastradas === 0) {
-    return <p className="py-6 text-center font-body text-sm text-ink-soft">Sem dados para os filtros escolhidos.</p>
+    return <p data-vazio className="py-6 text-center font-body text-sm text-ink-soft">Sem dados para os filtros escolhidos.</p>
   }
   const ultima =
     resultadoFiltro === 'perdido'
@@ -108,7 +110,7 @@ export function RoscaResultados({ dados }: { dados: RelatorioPrincipal }) {
   ]
   const total = fatias.reduce((s, f) => s + f.valor, 0)
   if (total === 0) {
-    return <p className="py-6 text-center font-body text-sm text-ink-soft">Nenhuma disputa nos filtros escolhidos.</p>
+    return <p data-vazio className="py-6 text-center font-body text-sm text-ink-soft">Nenhuma disputa nos filtros escolhidos.</p>
   }
   const raio = 34
   const circunferencia = 2 * Math.PI * raio
@@ -165,7 +167,7 @@ export function RoscaResultados({ dados }: { dados: RelatorioPrincipal }) {
 export function RankingOrgaos({ barras }: { barras: BarraOrgao[] }) {
   const lista = [...barras].filter((b) => b.participacoes > 0).sort((a, b) => b.participacoes - a.participacoes).slice(0, 6)
   if (lista.length === 0) {
-    return <p className="py-6 text-center font-body text-sm text-ink-soft">Sem participações nos filtros escolhidos.</p>
+    return <p data-vazio className="py-6 text-center font-body text-sm text-ink-soft">Sem participações nos filtros escolhidos.</p>
   }
   const maximo = Math.max(...lista.map((b) => b.participacoes), 1)
   return (
@@ -224,7 +226,7 @@ export function BarrasResultado({
   rotuloGanho?: string
 }) {
   if (linhas.length === 0) {
-    return <p className="py-6 text-center font-body text-sm text-ink-soft">Sem dados para os filtros escolhidos.</p>
+    return <p data-vazio className="py-6 text-center font-body text-sm text-ink-soft">Sem dados para os filtros escolhidos.</p>
   }
   const maximo = Math.max(...linhas.map((l) => l.participou), 1)
   return (
@@ -262,7 +264,7 @@ export function BarrasResultado({
           <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: COR_GANHO }} aria-hidden="true" />
           {rotuloGanho}
         </span>
-        <span>Percentual: ganho sobre o total</span>
+        <span>Percentual: {rotuloGanho.toLowerCase()} ÷ {rotuloTotal.toLowerCase()}</span>
       </p>
     </div>
   )
