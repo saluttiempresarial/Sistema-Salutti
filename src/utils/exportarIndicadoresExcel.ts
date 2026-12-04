@@ -301,7 +301,10 @@ function dadosDasAbas(op: OpcoesExportacaoIndicadores): Aba[] {
     add(
       'Motivos de não participação',
       resumo(undefined, [
+        ['Licitações enviadas', m.enviadas, 'int'],
+        ['Participou', m.participou, 'int'],
         ['Licitações sem participação', m.total, 'int'],
+        ['Total de marcações de motivos (base dos percentuais)', m.totalMarcacoes, 'int'],
         ['Valor de referência descartado', m.valorReferenciaDescartado, 'brl'],
         ['Sem resposta (quantidade)', m.semResposta.quantidade, 'int'],
         ['Sem resposta (valor de referência)', m.semResposta.valorReferencia, 'brl'],

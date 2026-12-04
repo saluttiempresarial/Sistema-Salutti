@@ -1801,15 +1801,45 @@ function MotivosNaoParticipacaoBloco({ dados }: { dados: MotivosNaoParticipacao 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="space-y-3">
+        {dados.enviadas > 0 && (
+          <dl className="grid grid-cols-3 gap-3 rounded-xl bg-forest-mist/50 p-3 font-body text-sm text-ink">
+            <div>
+              <dt className="text-xs text-ink-soft">Licitações enviadas</dt>
+              <dd className="text-lg font-bold">{formatarNumero(dados.enviadas)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-soft">Participou</dt>
+              <dd className="text-lg font-bold">
+                {formatarNumero(dados.participou)}{' '}
+                <span className="text-sm font-normal text-ink-soft">
+                  ({formatarPercentual((dados.participou / dados.enviadas) * 100)})
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-ink-soft">Não participou</dt>
+              <dd className="text-lg font-bold">
+                {formatarNumero(dados.total)}{' '}
+                <span className="text-sm font-normal text-ink-soft">
+                  ({formatarPercentual((dados.total / dados.enviadas) * 100)})
+                </span>
+              </dd>
+            </div>
+          </dl>
+        )}
         <p className="font-body text-sm text-ink">
           <strong>{formatarNumero(dados.total)}</strong>{' '}
           {dados.total === 1 ? 'licitação sem participação do cliente' : 'licitações sem participação do cliente'} ·{' '}
           <strong>{formatarMoeda(dados.valorReferenciaDescartado)}</strong> em valor de referência descartado
         </p>
+        <p className="font-body text-xs text-ink-soft">
+          O cliente pode marcar mais de um motivo por licitação. Os percentuais abaixo são sobre o total de marcações (
+          {formatarNumero(dados.totalMarcacoes)}).
+        </p>
         {dados.semResposta.quantidade > 0 && (
           <p className="rounded-xl bg-brass-pale/60 p-3 font-body text-xs text-ink">
             <strong>Falha de processo:</strong> {formatarNumero(dados.semResposta.quantidade)} sem resposta do cliente (
-            {formatarPercentual(dados.semResposta.percentual)}), somando {formatarMoeda(dados.semResposta.valorReferencia)} em valor de
+            {formatarPercentual(dados.semResposta.percentual)} das licitações sem participação), somando {formatarMoeda(dados.semResposta.valorReferencia)} em valor de
             referência. Não é decisão do cliente: é oportunidade parada.
           </p>
         )}
@@ -1834,6 +1864,13 @@ function MotivosNaoParticipacaoBloco({ dados }: { dados: MotivosNaoParticipacao 
               </div>
             </li>
           ))}
+          <li className="flex items-baseline justify-between gap-3 border-t border-ink-soft/20 pt-2 font-body text-sm text-ink">
+            <span className="font-semibold">Total de marcações</span>
+            <span className="shrink-0">
+              <strong>{formatarNumero(dados.totalMarcacoes)}</strong>
+              <span className="ml-2 text-ink-soft">(100%)</span>
+            </span>
+          </li>
         </ul>
         {dados.percentualOutro !== null && dados.percentualOutro > 15 && (
           <p className="rounded-xl bg-brass-pale/60 p-3 font-body text-xs text-ink">

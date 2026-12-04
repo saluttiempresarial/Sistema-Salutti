@@ -2418,11 +2418,26 @@ export function calcularMotivosNaoParticipacao(
   let outro = 0;
   let triagem = 0;
   const textosOutro: TextoMotivoOutro[] = [];
+  // O cliente pode marcar mais de um motivo ao recusar (migração 064): cada
+  // motivo marcado é contado. As porcentagens são sobre o TOTAL DE MARCAÇÕES
+  // (padrão do exemplo do Márcio: 3 de 17 marcações = 18%), por isso somam 100%
+  // mesmo que uma licitação tenha vários motivos.
+  let totalMarcacoes = 0;
+  const enviadas = licitacoes.filter((l) => !!l.liberadaAoClienteEm);
+  const participou = enviadas.filter((l) => l.decisaoCliente === 'participar').length;
   licitacoes.forEach((l) => {
-    const chave = motivoNaoParticipacaoDaLicitacao(l, porte.get(l.clienteId), agora);
-    if (!chave) return;
+    const principal = motivoNaoParticipacaoDaLicitacao(l, porte.get(l.clienteId), agora);
+    if (!principal) return;
+    const chaves: ChaveMotivoIndicador[] =
+      l.decisaoCliente === 'recusar' && l.motivosNaoParticipacao && l.motivosNaoParticipacao.length > 0
+        ? [...new Set<ChaveMotivoIndicador>(l.motivosNaoParticipacao)]
+        : [principal];
+    const chave = principal;
     total += 1;
-    contagem.set(chave, (contagem.get(chave) ?? 0) + 1);
+    chaves.forEach((c) => {
+      totalMarcacoes += 1;
+      contagem.set(c, (contagem.get(c) ?? 0) + 1);
+    });
     const valor = valorReferenciaLicitacao(l);
     valorReferenciaDescartado += valor;
     if (chave === 'sem_resposta') {
@@ -2431,8 +2446,8 @@ export function calcularMotivosNaoParticipacao(
     }
     if (l.decisaoCliente === 'recusar') {
       recusasCliente += 1;
-      if (chave === 'produto_nao_trabalha' || chave === 'especificacao_nao_atende') triagem += 1;
-      if (chave === 'outro') {
+      if (chaves.includes('produto_nao_trabalha') || chaves.includes('especificacao_nao_atende')) triagem += 1;
+      if (chaves.includes('outro')) {
         outro += 1;
         const texto = l.motivoRecusaCliente?.trim();
         if (texto) {
@@ -2442,7 +2457,7 @@ export function calcularMotivosNaoParticipacao(
     }
   });
 
-  const percentual = (q: number) => (total > 0 ? (q / total) * 100 : 0);
+  const percentual = (q: number) => (totalMarcacoes > 0 ? (q / totalMarcacoes) * 100 : 0);
   const motivos: LinhaMotivoNaoParticipacao[] = [];
   const grupos = new Map<GrupoMotivo, number>();
   contagem.forEach((quantidade, chave) => {
@@ -2470,8 +2485,12 @@ export function calcularMotivosNaoParticipacao(
     semResposta: {
       quantidade: semRespostaQtd,
       valorReferencia: semRespostaValor,
-      percentual: percentual(semRespostaQtd),
+      // % das licitações sem participação (não das marcações): é uma falha de processo.
+      percentual: total > 0 ? (semRespostaQtd / total) * 100 : 0,
     },
+    enviadas: enviadas.length,
+    participou,
+    totalMarcacoes,
     recusasCliente,
     textosOutro,
     percentualOutro: recusasCliente > 0 ? (outro / recusasCliente) * 100 : null,

@@ -691,7 +691,7 @@ export interface LinhaMotivoNaoParticipacao {
   /** 'cliente' = escolhido pelo cliente; 'sistema' = registrado ou calculado pelo sistema. */
   origem: 'cliente' | 'sistema';
   quantidade: number;
-  /** % sobre o total de licitações em que o cliente não participou. */
+  /** % sobre o total de marcações de motivos (uma licitação pode ter vários). */
   percentual: number;
 }
 
@@ -712,7 +712,15 @@ export interface TextoMotivoOutro {
 }
 
 export interface MotivosNaoParticipacao {
+  /** Licitações sem participação do cliente (cada licitação conta uma vez). */
   total: number;
+  /** Licitações enviadas (liberadas ao cliente) no período/filtros. */
+  enviadas: number;
+  /** Enviadas em que o cliente decidiu participar. */
+  participou: number;
+  /** Soma de todos os motivos marcados: o cliente pode marcar mais de um por
+   *  licitação. É a base (100%) dos percentuais por motivo e por grupo. */
+  totalMarcacoes: number;
   /** Valor de referência das oportunidades descartadas (soma das licitações). */
   valorReferenciaDescartado: number;
   /** "Sem resposta": falha de processo, separada das decisões do cliente. */
