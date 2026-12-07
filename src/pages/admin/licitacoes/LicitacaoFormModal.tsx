@@ -60,6 +60,8 @@ import {
   Habilitacao,
   CondicoesComerciais,
   ItemLicitacao,
+  ComponenteItem,
+  MAX_COMPONENTES_ITEM,
   GrupoItens,
   DECISAO_CLIENTE_LABEL,
   ItemChecklistExigencia,
@@ -903,6 +905,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
       quantidade: item.quantidade,
       precoReferencia: item.precoReferencia,
       exclusivoMeEpp: item.exclusivoMeEpp,
+      componentes: item.componentes?.map((c) => ({ ...c })),
     }));
 
     // O objeto extraído define a lista de exigências. Se o tipo mudou em relação ao
@@ -2737,6 +2740,109 @@ function ChecklistSection({
   );
 }
 
+// Cesta básica/kit — edição dos componentes de um item (descrição, quantidade por
+// kit e unidade). Opcional: item sem componentes é um item comum.
+function ComponentesItemEditor({
+  componentes,
+  onChange,
+}: {
+  componentes: ComponenteItem[];
+  onChange: (lista: ComponenteItem[]) => void;
+}) {
+  const [aberto, setAberto] = useState(componentes.length > 0);
+  const [qtdTextos, setQtdTextos] = useState<string[]>(() =>
+    componentes.map((c) => numeroParaCampoDecimal(c.quantidade, 3)),
+  );
+
+  function alterar(indice: number, parcial: Partial<ComponenteItem>) {
+    onChange(componentes.map((c, i) => (i === indice ? { ...c, ...parcial } : c)));
+  }
+
+  function adicionar() {
+    setQtdTextos((t) => [...t, '1']);
+    onChange([...componentes, { descricao: '', quantidade: 1 }]);
+  }
+
+  function remover(indice: number) {
+    setQtdTextos((t) => t.filter((_, i) => i !== indice));
+    onChange(componentes.filter((_, i) => i !== indice));
+  }
+
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={() => setAberto((v) => !v)}
+        aria-expanded={aberto}
+        className="font-body text-xs font-semibold text-forest-deep hover:underline"
+      >
+        {aberto ? '▾' : '▸'} Componentes da cesta/kit (opcional)
+        {componentes.length > 0 ? ` — ${componentes.length}` : ''}
+      </button>
+      {aberto && (
+        <div className="mt-2 flex flex-col gap-2 rounded-md border border-ink-soft/15 bg-white p-3">
+          <p className="font-body text-xs text-ink-soft">
+            Use para cesta básica ou kit: liste cada componente com a quantidade por cesta. Não tem valor: o
+            preço é o do item. A marca e o modelo de cada componente o cliente informa na Proposta Comercial.
+          </p>
+          {componentes.map((c, i) => (
+            <div key={i} className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[14rem] flex-1">
+                <TextField
+                  label={i === 0 ? 'Componente' : ''}
+                  aria-label={`Componente ${i + 1}`}
+                  value={c.descricao}
+                  maxLength={200}
+                  onChange={(e) => alterar(i, { descricao: e.target.value })}
+                />
+              </div>
+              <div className="w-24 shrink-0">
+                <TextField
+                  label={i === 0 ? 'Qtde por cesta' : ''}
+                  aria-label={`Quantidade do componente ${i + 1}`}
+                  type="text"
+                  value={qtdTextos[i] ?? ''}
+                  onChange={(e) => {
+                    const texto = aplicarMascaraAoDigitar(e.target.value, 3);
+                    setQtdTextos((t) => t.map((x, j) => (j === i ? texto : x)));
+                    alterar(i, { quantidade: campoParaNumeroDecimal(texto, 3) ?? 0 });
+                  }}
+                />
+              </div>
+              <div className="w-24 shrink-0">
+                <TextField
+                  label={i === 0 ? 'Unidade' : ''}
+                  aria-label={`Unidade do componente ${i + 1}`}
+                  value={c.unidade ?? ''}
+                  maxLength={20}
+                  placeholder="kg, un, L"
+                  onChange={(e) => alterar(i, { unidade: e.target.value || undefined })}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => remover(i)}
+                aria-label={`Remover componente ${i + 1}`}
+                className="mb-1 rounded-md px-2 py-1.5 font-body text-xs text-ink-soft hover:bg-red-50 hover:text-red-600"
+              >
+                Remover
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={adicionar}
+            disabled={componentes.length >= MAX_COMPONENTES_ITEM}
+            className="self-start rounded-md border border-forest/40 px-3 py-1.5 font-body text-xs font-semibold text-forest-deep hover:bg-forest-mist disabled:opacity-50"
+          >
+            + Adicionar componente
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Linha de edição de um item — reutilizada tanto dentro de grupos quanto na
 // lista de itens individuais.
 function ItemLicitacaoRow({
@@ -2883,6 +2989,13 @@ function ItemLicitacaoRow({
           rows={3}
         />
       </div>
+
+      {/* Cesta básica/kit (migração 073): componentes do item, com a quantidade por kit.
+          Sem valor — o preço é só o do item. A marca e o modelo, o cliente informa na Proposta. */}
+      <ComponentesItemEditor
+        componentes={item.componentes ?? []}
+        onChange={(lista) => onChange(item.id, 'componentes', lista.length > 0 ? lista : undefined)}
+      />
 
       {/* Família de produto — alimenta os relatórios por família. Lista
           limitada às famílias ativas do cliente da licitação; nova família

@@ -20,13 +20,14 @@ import {
   propostaComercialTravadaDeVez,
 } from './licitacaoCalculos'
 
-export type FaltaIdentificacao = 'marca' | 'modelo' | 'marca_modelo' | 'categoria'
+export type FaltaIdentificacao = 'marca' | 'modelo' | 'marca_modelo' | 'categoria' | 'componentes'
 
 export const ROTULO_FALTA_IDENTIFICACAO: Record<FaltaIdentificacao, string> = {
   marca: 'Falta marca',
   modelo: 'Falta modelo',
   marca_modelo: 'Falta marca e modelo',
   categoria: 'Falta categoria',
+  componentes: 'Falta marca/modelo dos componentes',
 }
 
 /** O que falta no item, ou null quando está completo (ou sem valor). Em
@@ -35,6 +36,10 @@ export const ROTULO_FALTA_IDENTIFICACAO: Record<FaltaIdentificacao, string> = {
 export function faltaIdentificacaoDoItem(item: ItemLicitacao, ehServico = false): FaltaIdentificacao | null {
   const p = item.propostaCliente
   if (!p || p.precoMinimo == null) return null
+  // Cesta básica/kit (migração 073): a marca e o modelo ficam nos componentes.
+  if (!ehServico && item.componentes && item.componentes.length > 0) {
+    return item.componentes.every((c) => (c.marca ?? '').trim() && (c.modelo ?? '').trim()) ? null : 'componentes'
+  }
   if (ehServico) return (p.categoriaServico ?? '').trim() ? null : 'categoria'
   const semMarca = !(p.marca ?? '').trim()
   const semModelo = !(p.modelo ?? '').trim()
@@ -94,7 +99,8 @@ export function pendenciaDeFaltas(
   const soMarca = faltas.every((f) => f === 'marca')
   const soModelo = faltas.every((f) => f === 'modelo')
   const soCategoria = faltas.every((f) => f === 'categoria')
-  const o = soCategoria ? 'categoria do serviço' : soMarca ? 'marca' : soModelo ? 'modelo' : 'marca/modelo'
+  const soComponentes = faltas.every((f) => f === 'componentes')
+  const o = soComponentes ? 'marca/modelo dos componentes' : soCategoria ? 'categoria do serviço' : soMarca ? 'marca' : soModelo ? 'modelo' : 'marca/modelo'
   const mensagem = `Falta ${o} em ${faltas.length} ${faltas.length === 1 ? 'item' : 'itens'}`
 
   return { itens: faltas.length, mensagem, urgencia: urgenciaDaLicitacao(licitacao, agora) }

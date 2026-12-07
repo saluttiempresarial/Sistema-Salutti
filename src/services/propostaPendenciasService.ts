@@ -16,6 +16,7 @@ interface ItemPendenteRow {
   proposta_marca: string | null
   proposta_modelo: string | null
   proposta_categoria_servico: string | null
+  componentes?: unknown
 }
 
 /** licitacaoId -> lista do que falta em cada item pendente. Licitações sem
@@ -36,7 +37,7 @@ async function faltasPorLicitacao(
   for (;;) {
     const { data, error } = await supabase
       .from('itens_licitacao')
-      .select('id, licitacao_id, proposta_marca, proposta_modelo, proposta_categoria_servico')
+      .select('id, licitacao_id, proposta_marca, proposta_modelo, proposta_categoria_servico, componentes')
       .in('licitacao_id', licitacaoIds)
       .not('proposta_preco_minimo', 'is', null)
       .order('id', { ascending: true })
@@ -48,6 +49,13 @@ async function faltasPorLicitacao(
       let falta: FaltaIdentificacao | null
       if (idsServicos.has(row.licitacao_id)) {
         falta = (row.proposta_categoria_servico ?? '').trim() ? null : 'categoria'
+      } else if (Array.isArray(row.componentes) && row.componentes.length > 0) {
+        // Cesta básica/kit (migração 073): marca e modelo ficam em cada componente.
+        const incompleto = row.componentes.some((c) => {
+          const o = (c ?? {}) as Record<string, unknown>
+          return !String(o.marca ?? '').trim() || !String(o.modelo ?? '').trim()
+        })
+        falta = incompleto ? 'componentes' : null
       } else {
         const semMarca = !(row.proposta_marca ?? '').trim()
         const semModelo = !(row.proposta_modelo ?? '').trim()

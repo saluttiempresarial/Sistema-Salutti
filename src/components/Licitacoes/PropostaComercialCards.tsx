@@ -35,6 +35,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Licitacao,
   ItemLicitacao,
+  ComponenteItem,
   GrupoItens,
   PropostaClienteItem,
   DecisaoAcimaReferencia,
@@ -60,7 +61,12 @@ import {
 // mudar nada nas páginas que chamam onSalvar nem no licitacaoService.
 export interface SalvarPropostaComercialPayload {
   itensReferencia?: Array<Pick<ItemLicitacao, 'id' | 'descricao' | 'unidadeMedida' | 'quantidade' | 'precoReferencia'>>
-  propostaPorItem: Array<{ id: string; propostaCliente: PropostaClienteItem }>
+  propostaPorItem: Array<{
+    id: string
+    propostaCliente: PropostaClienteItem
+    /** Cesta básica/kit: marca e modelo de cada componente (migração 073). */
+    componentes?: ComponenteItem[]
+  }>
   incluirFrete: boolean
   percentualFrete?: number
 }
@@ -184,6 +190,19 @@ function montarFormPropostaInicial(itens: ItemLicitacao[]): Record<string, FormP
   return mapa
 }
 
+type MarcaModeloForm = { marca: string; modelo: string }
+
+/** Cesta básica/kit (migração 073): marca e modelo digitados por componente, por item. */
+function montarComponentesInicial(itens: ItemLicitacao[]): Record<string, MarcaModeloForm[]> {
+  const mapa: Record<string, MarcaModeloForm[]> = {}
+  itens.forEach((item) => {
+    if (item.componentes && item.componentes.length > 0) {
+      mapa[item.id] = item.componentes.map((c) => ({ marca: c.marca ?? '', modelo: c.modelo ?? '' }))
+    }
+  })
+  return mapa
+}
+
 function montarFormReferenciaInicial(itens: ItemLicitacao[]): Record<string, FormReferencia> {
   const mapa: Record<string, FormReferencia> = {}
   itens.forEach((item) => {
@@ -255,6 +274,9 @@ export function PropostaComercialCards({
   const [formPorItem, setFormPorItem] = useState<Record<string, FormProposta>>(() =>
     montarFormPropostaInicial(licitacao.itens)
   )
+  const [marcasComponentes, setMarcasComponentes] = useState<Record<string, MarcaModeloForm[]>>(() =>
+    montarComponentesInicial(licitacao.itens)
+  )
   const [formReferenciaPorItem, setFormReferenciaPorItem] = useState<Record<string, FormReferencia>>(() =>
     montarFormReferenciaInicial(licitacao.itens)
   )
@@ -270,6 +292,7 @@ export function PropostaComercialCards({
   // ficar com rascunho "fantasma" divergindo do que foi realmente salvo.
   useEffect(() => {
     setFormPorItem(montarFormPropostaInicial(licitacao.itens))
+    setMarcasComponentes(montarComponentesInicial(licitacao.itens))
     setFormReferenciaPorItem(montarFormReferenciaInicial(licitacao.itens))
     setTaxaFrete(numeroParaCampo(licitacao.percentualFrete, 2))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,6 +318,12 @@ export function PropostaComercialCards({
       // milhar (ex.: "1.000"), que Number() interpretaria errado como 1.
       quantidade: formReferencia ? campoParaNumero(formReferencia.quantidade, 0) ?? item.quantidade : item.quantidade,
       precoReferencia: formReferencia ? campoParaNumero(formReferencia.precoReferencia, 10) ?? item.precoReferencia : item.precoReferencia,
+      // Cesta básica/kit: o que está digitado por cima do gravado (marca e modelo por componente).
+      componentes: item.componentes?.map((c, i) => ({
+        ...c,
+        marca: marcasComponentes[item.id]?.[i]?.marca ?? c.marca,
+        modelo: marcasComponentes[item.id]?.[i]?.modelo ?? c.modelo,
+      })),
       propostaCliente: {
         ...item.propostaCliente,
         marca: formProposta?.marca ?? item.propostaCliente?.marca ?? '',
@@ -310,7 +339,7 @@ export function PropostaComercialCards({
     }
   }
 
-  const itensAoVivo = useMemo(() => licitacao.itens.map(itemAoVivo), [licitacao.itens, formPorItem, formReferenciaPorItem, podeEditarItens, ehServico])
+  const itensAoVivo = useMemo(() => licitacao.itens.map(itemAoVivo), [licitacao.itens, formPorItem, marcasComponentes, formReferenciaPorItem, podeEditarItens, ehServico])
 
   const totalItens = itensAoVivo.length
   const preenchidos = itensAoVivo.filter((item) => item.propostaCliente?.precoMinimo != null).length
@@ -352,6 +381,9 @@ export function PropostaComercialCards({
         marcasComposicao: [],
       },
     }))
+    setMarcasComponentes((atual) =>
+      atual[item.id] ? { ...atual, [item.id]: atual[item.id].map(() => ({ marca: '', modelo: '' })) } : atual
+    )
     if (item.decisaoAcimaReferencia) await decidirItem(item.id, null)
   }
 
@@ -545,6 +577,8 @@ export function PropostaComercialCards({
           categoriaServico: ehServico ? item.propostaCliente?.categoriaServico : undefined,
           observacoes: ehServico ? item.propostaCliente?.observacoes : undefined,
         } satisfies PropostaClienteItem,
+        // Cesta básica/kit: marca e modelo de cada componente (migração 073).
+        componentes: !ehServico && item.componentes && item.componentes.length > 0 ? item.componentes : undefined,
       }))
 
       // Unidade, quantidade e valor de referência são FIXOS (05/11, Márcio):
@@ -984,6 +1018,23 @@ export function PropostaComercialCards({
                                       </div>
                                     </>
                                   ) : (
+                                    itemVivo.componentes && itemVivo.componentes.length > 0 ? (
+                                      <div className="col-span-2 sm:col-span-4">
+                                        <ListaComponentesProposta
+                                          componentes={itemVivo.componentes}
+                                          editavel
+                                          onChange={(indice, campo, valor) =>
+                                            setMarcasComponentes((atual) => {
+                                              const lista = atual[itemVivo.id] ?? itemVivo.componentes!.map(() => ({ marca: '', modelo: '' }))
+                                              return {
+                                                ...atual,
+                                                [itemVivo.id]: lista.map((x, i) => (i === indice ? { ...x, [campo]: valor } : x)),
+                                              }
+                                            })
+                                          }
+                                        />
+                                      </div>
+                                    ) : (
                                     <>
                                       <CampoEditavel
                                         label="Marca/Fabricante"
@@ -1007,6 +1058,7 @@ export function PropostaComercialCards({
                                         </div>
                                       )}
                                     </>
+                                    )
                                   )}
                                 </>
                               ) : (
@@ -1027,10 +1079,16 @@ export function PropostaComercialCards({
                                       )}
                                     </>
                                   ) : (
+                                    itemVivo.componentes && itemVivo.componentes.length > 0 ? (
+                                      <div className="col-span-2 sm:col-span-4">
+                                        <ListaComponentesProposta componentes={itemVivo.componentes} editavel={false} />
+                                      </div>
+                                    ) : (
                                     <>
                                       <MiniCampo label="Marca/Fabricante" valor={itemVivo.propostaCliente?.marca || '—'} />
                                       <MiniCampo label="Modelo/Versão" valor={itemVivo.propostaCliente?.modelo || '—'} />
                                     </>
+                                    )
                                   )}
                                   {!ehServico && !!itemVivo.grupoId && (itemVivo.propostaCliente?.marcasComposicao?.length ?? 0) > 0 && (
                                     <div className="col-span-2 sm:col-span-4">
@@ -1163,6 +1221,71 @@ function CampoResumo({ label, valor }: { label: string; valor: string }) {
     <div>
       <div className="font-body text-[10px] font-semibold uppercase tracking-wide text-ink-soft">{label}</div>
       <div className="font-body text-sm font-semibold text-ink">{valor}</div>
+    </div>
+  )
+}
+
+/** Cesta básica/kit (migração 073): lista dos componentes do item, com a quantidade por
+ *  cesta (sem valor) e os campos de marca e modelo de cada um. */
+function ListaComponentesProposta({
+  componentes,
+  editavel,
+  onChange,
+}: {
+  componentes: ComponenteItem[]
+  editavel: boolean
+  onChange?: (indice: number, campo: 'marca' | 'modelo', valor: string) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="font-body text-[10px] font-semibold uppercase tracking-wide text-ink-soft">
+        Componentes da cesta ({componentes.length}) — informe a marca e o modelo de cada um
+      </div>
+      <div className="hidden grid-cols-[2fr_0.8fr_1.4fr_1.4fr] gap-2 font-body text-[10px] font-semibold uppercase tracking-wide text-ink-soft sm:grid">
+        <span>Componente</span>
+        <span>Quantidade</span>
+        <span>Marca</span>
+        <span>Modelo</span>
+      </div>
+      {componentes.map((c, i) => (
+        <div
+          key={i}
+          className="grid grid-cols-1 gap-2 rounded-lg border border-ink-soft/10 bg-white p-2 sm:grid-cols-[2fr_0.8fr_1.4fr_1.4fr] sm:items-center"
+        >
+          <span className="font-body text-sm text-ink">{c.descricao}</span>
+          <span className="font-body text-sm text-ink-soft">
+            {formatarNumero(c.quantidade)}
+            {c.unidade ? ` ${c.unidade}` : ''}
+          </span>
+          {editavel ? (
+            <>
+              <input
+                type="text"
+                aria-label={`Marca do componente ${c.descricao}`}
+                value={c.marca ?? ''}
+                maxLength={80}
+                placeholder="marca"
+                onChange={(e) => onChange?.(i, 'marca', e.target.value)}
+                className="w-full rounded-lg border border-forest/30 bg-forest-mist/20 px-3 py-2 font-body text-sm focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
+              />
+              <input
+                type="text"
+                aria-label={`Modelo do componente ${c.descricao}`}
+                value={c.modelo ?? ''}
+                maxLength={80}
+                placeholder="modelo"
+                onChange={(e) => onChange?.(i, 'modelo', e.target.value)}
+                className="w-full rounded-lg border border-forest/30 bg-forest-mist/20 px-3 py-2 font-body text-sm focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
+              />
+            </>
+          ) : (
+            <>
+              <span className="font-body text-sm text-ink">{c.marca || '—'}</span>
+              <span className="font-body text-sm text-ink">{c.modelo || '—'}</span>
+            </>
+          )}
+        </div>
+      ))}
     </div>
   )
 }

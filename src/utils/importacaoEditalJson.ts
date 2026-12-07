@@ -349,6 +349,25 @@ export function lerImportacaoEditalJson(bruto: string): ResultadoImportacaoJson 
         precoReferencia: preco ?? 0,
         exclusivoMeEpp: x.exclusivoMeEpp === true,
       }
+      if (Array.isArray(x.componentes) && x.componentes.length > 0) {
+        const componentes: NonNullable<ExtracaoEditalIA['itens'][number]['componentes']> = []
+        x.componentes.forEach((c, k) => {
+          if (!ehObjeto(c)) return
+          const desc = texto(c.descricao)
+          const q = numero(c.quantidade)
+          if (!desc || q === undefined || q <= 0) {
+            avisos.push(`Item ${num}: componente na posição ${k + 1} sem descrição ou sem quantidade válida: ignorado.`)
+            return
+          }
+          const un = texto(c.unidade)
+          componentes.push(un ? { descricao: desc.slice(0, 200), quantidade: q, unidade: un.slice(0, 20) } : { descricao: desc.slice(0, 200), quantidade: q })
+        })
+        if (componentes.length > 60) {
+          avisos.push(`Item ${num}: mais de 60 componentes; só os 60 primeiros foram importados.`)
+          componentes.length = 60
+        }
+        if (componentes.length > 0) item.componentes = componentes
+      }
       const gnum = texto(x.grupoNumero)
       if (gnum) {
         item.grupoNumero = gnum

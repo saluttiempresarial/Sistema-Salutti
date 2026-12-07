@@ -107,6 +107,8 @@ export interface ExtracaoEditalIA {
     quantidade: number;
     precoReferencia: number;
     exclusivoMeEpp: boolean;
+    /** Cesta básica/kit: componentes com a quantidade por kit (sem valor). */
+    componentes?: { descricao: string; quantidade: number; unidade?: string }[];
   }[];
 
   pontosAtencao: string;

@@ -639,6 +639,19 @@ export interface GrupoItens {
 // são bloqueados automaticamente (regra de 06/10, Márcio).
 export type DecisaoAcimaReferencia = 'liberado' | 'barrado';
 
+/** Componente de uma cesta básica/kit (migração 073). Descrição, quantidade por kit e
+ *  unidade vêm do edital (definidos pela Salutti); marca e modelo, o cliente informa na
+ *  Proposta Comercial. Componente não tem valor — o preço é só o do item (o kit). */
+export interface ComponenteItem {
+  descricao: string;
+  quantidade: number; // por kit/cesta
+  unidade?: string; // ex.: "kg", "un", "L", "pacote"
+  marca?: string;
+  modelo?: string;
+}
+
+export const MAX_COMPONENTES_ITEM = 60;
+
 export interface ItemLicitacao {
   id: string;
   grupoId?: string; // presente = item pertence a um grupo; ausente = item individual
@@ -650,6 +663,8 @@ export interface ItemLicitacao {
   exclusivoMeEpp: boolean;
   familiaId?: string; // família de produto do cliente (relatórios) — opcional
   propostaCliente?: PropostaClienteItem;
+  /** Cesta básica/kit: lista de componentes (migração 073). Ausente = item comum. */
+  componentes?: ComponenteItem[];
   decisaoAcimaReferencia?: DecisaoAcimaReferencia;
   decisaoAcimaReferenciaPor?: string; // quem decidiu
   decisaoAcimaReferenciaEm?: string; // ISO datetime

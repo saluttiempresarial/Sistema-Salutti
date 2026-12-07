@@ -26,6 +26,7 @@ import type {
   ItemLicitacao,
   DecisaoAcimaReferencia,
   PropostaClienteItem,
+  ComponenteItem,
 } from '@/types/licitacao'
 
 export interface FiltroLicitacoes {
@@ -127,6 +128,8 @@ interface ItemRow {
   proposta_marcas_composicao?: string[] | null
   proposta_categoria_servico?: string | null
   proposta_observacoes?: string | null
+  // Cesta básica/kit (migração 073): [{ descricao, quantidade, unidade?, marca?, modelo? }]
+  componentes?: unknown
   decisao_acima_referencia: DecisaoAcimaReferencia | null
   decisao_acima_referencia_por: string | null
   decisao_acima_referencia_em: string | null
@@ -141,6 +144,27 @@ interface HistoricoRow {
 
 function paraGrupo(row: GrupoRow): GrupoItens {
   return { id: row.id, numero: row.numero ?? '', nome: row.nome }
+}
+
+/** Lê o jsonb `componentes` com segurança: ignora o que não tiver o formato esperado. */
+function paraComponentes(bruto: unknown): ComponenteItem[] | undefined {
+  if (!Array.isArray(bruto) || bruto.length === 0) return undefined
+  const lista: ComponenteItem[] = []
+  for (const c of bruto) {
+    if (!c || typeof c !== 'object') continue
+    const o = c as Record<string, unknown>
+    const descricao = typeof o.descricao === 'string' ? o.descricao : ''
+    const quantidade = Number(o.quantidade)
+    if (!descricao || !Number.isFinite(quantidade)) continue
+    lista.push({
+      descricao,
+      quantidade,
+      unidade: typeof o.unidade === 'string' && o.unidade ? o.unidade : undefined,
+      marca: typeof o.marca === 'string' && o.marca ? o.marca : undefined,
+      modelo: typeof o.modelo === 'string' && o.modelo ? o.modelo : undefined,
+    })
+  }
+  return lista.length > 0 ? lista : undefined
 }
 
 function paraItem(row: ItemRow): ItemLicitacao {
@@ -176,6 +200,7 @@ function paraItem(row: ItemRow): ItemLicitacao {
     precoReferencia: row.preco_referencia,
     exclusivoMeEpp: row.exclusivo_me_epp,
     propostaCliente,
+    componentes: paraComponentes(row.componentes),
     decisaoAcimaReferencia: row.decisao_acima_referencia ?? undefined,
     decisaoAcimaReferenciaPor: row.decisao_acima_referencia_por ?? undefined,
     decisaoAcimaReferenciaEm: row.decisao_acima_referencia_em ?? undefined,
@@ -353,6 +378,26 @@ async function substituirGruposEItens(
     })),
   })
   if (error) throw new Error(error.message)
+
+  await sincronizarComponentes(licitacaoId, itens)
+}
+
+/** Cesta básica/kit (migração 073): depois de salvar os itens, grava a lista de
+ *  componentes de cada um. O banco gera o id de item novo, então o casamento é pelo
+ *  número do item (único na licitação). Só chama o banco quando a lista (descrição,
+ *  quantidade, unidade) difere da gravada — assim a marca e o modelo já informados
+ *  pelo cliente não são mexidos à toa. */
+async function sincronizarComponentes(licitacaoId: string, itens: ItemLicitacao[]) {
+  const { itens: gravados } = await buscarGruposEItens(licitacaoId)
+  const chave = (lista?: ComponenteItem[]) =>
+    JSON.stringify((lista ?? []).map((c) => [c.descricao.trim(), c.quantidade, c.unidade?.trim() || null]))
+
+  for (const item of itens) {
+    const real = gravados.find((g) => g.numero === item.numero)
+    if (!real) continue
+    if (chave(paraComponentes(real.componentes)) === chave(item.componentes)) continue
+    await licitacaoService.definirComponentesItem(real.id, item.componentes ?? [])
+  }
 }
 
 async function buscarGruposEItens(licitacaoId: string): Promise<{ grupos: GrupoRow[]; itens: ItemRow[] }> {
@@ -747,7 +792,12 @@ export const licitacaoService = {
   // campos de referência (RLS sozinho não restringe colunas, só linhas).
   async registrarPropostaCliente(
     _licitacaoId: string,
-    itens: Array<{ id: string; propostaCliente: PropostaClienteItem }>
+    itens: Array<{
+      id: string
+      propostaCliente: PropostaClienteItem
+      /** Cesta básica/kit: marca e modelo de cada componente (migração 073). */
+      componentes?: ComponenteItem[]
+    }>
   ): Promise<void> {
     await Promise.all(
       itens.map(({ id, propostaCliente }) =>
@@ -769,6 +819,47 @@ export const licitacaoService = {
       const erro = resultados.find((r) => r.error)?.error
       if (erro) throw new Error(erro.message)
     })
+
+    // Cesta básica/kit (migração 073): só depois da proposta do item gravada.
+    await Promise.all(
+      itens
+        .filter((i) => i.componentes && i.componentes.length > 0)
+        .map((i) =>
+          this.registrarComposicaoProposta(
+            i.id,
+            (i.componentes ?? []).map((c) => ({ marca: c.marca, modelo: c.modelo }))
+          )
+        )
+    )
+  },
+
+  // Cesta básica/kit (migração 073) — Admin/Analista: define a lista de componentes
+  // do item (descrição, quantidade por kit e unidade). Lista vazia remove os
+  // componentes. A marca e o modelo já informados são preservados pelo banco
+  // quando o componente da mesma posição mantém a descrição.
+  async definirComponentesItem(itemId: string, componentes: ComponenteItem[]): Promise<void> {
+    const { error } = await supabase.rpc('definir_componentes_item', {
+      p_item_id: itemId,
+      p_componentes: componentes.map((c) => ({
+        descricao: c.descricao,
+        quantidade: c.quantidade,
+        unidade: c.unidade ?? null,
+      })),
+    })
+    if (error) throw new Error(error.message)
+  },
+
+  // Cesta básica/kit (migração 073) — Cliente (e Admin/Analista): grava a marca e o
+  // modelo de cada componente, na mesma ordem e quantidade de componentes do item.
+  async registrarComposicaoProposta(
+    itemId: string,
+    marcasModelos: Array<{ marca?: string; modelo?: string }>
+  ): Promise<void> {
+    const { error } = await supabase.rpc('atualizar_composicao_proposta_item_cliente', {
+      p_item_id: itemId,
+      p_marcas_modelos: marcasModelos.map((m) => ({ marca: m.marca ?? '', modelo: m.modelo ?? '' })),
+    })
+    if (error) throw new Error(error.message)
   },
 
   // Chamado pelo Admin/Analista na Proposta Comercial: libera ("liberado"),
