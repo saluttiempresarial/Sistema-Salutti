@@ -302,8 +302,9 @@ export const SITUACAO_DISPUTA_LABEL: Record<SituacaoDisputa, string> = {
   definitiva: 'Definitiva',
 };
 
-/** Marca e modelo ofertados para um item (edital: "marca e fabricante"). */
-export interface MarcaModeloItem {
+/** Componente de uma cesta básica/kit, com a marca e o modelo ofertados. */
+export interface ComposicaoItemDisputa {
+  descricao: string;
   marca: string;
   modelo: string;
 }
@@ -336,9 +337,8 @@ export interface DisputaResultadoLinha {
   /** Preço final unitário opcional por item, nas disputas por lote/grupo
    *  (migração 070): { [id do item]: valor unitário }. */
   precosUnitariosItens?: Record<string, number>;
-  /** Marca e modelo por item de um lote/grupo (migração 072):
-   *  { [id do item]: { marca, modelo } }. */
-  marcasItens?: Record<string, MarcaModeloItem>;
+  /** Marca e modelo de cada componente de cesta básica/kit (migração 072). */
+  composicaoItens?: ComposicaoItemDisputa[];
 }
 
 export type DisputaResultadoLinhaFormData = Omit<DisputaResultadoLinha, 'id' | 'disputaId'>;

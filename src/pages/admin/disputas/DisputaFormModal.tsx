@@ -49,7 +49,7 @@ import {
   DisputaFormData,
   DisputaResultadoLinha,
   DisputaResultadoLinhaFormData,
-  MarcaModeloItem,
+  ComposicaoItemDisputa,
   ClasseResultadoLote,
   ResultadoItemDisputa,
   MotivoPerdaEvitavel,
@@ -316,8 +316,8 @@ interface ValoresLote {
   justificativaOutro: string;
   // GRUPO: preço final unitário opcional por item (itemId → texto).
   precosUnitarios: Record<string, string>;
-  // GRUPO: marca e modelo por item (itemId → marca/modelo) — edital 6.3.
-  marcasItens: Record<string, MarcaModeloItem>;
+  // ITEM que é cesta básica/kit: marca e modelo de cada componente (edital 6.3).
+  composicao: ComposicaoItemDisputa[];
 }
 
 const VALORES_VAZIOS: ValoresLote = {
@@ -332,7 +332,7 @@ const VALORES_VAZIOS: ValoresLote = {
   motivoHabilitacao: '',
   justificativaOutro: '',
   precosUnitarios: {},
-  marcasItens: {},
+  composicao: [],
 };
 
 function totalOfertadoDaUnidade(unidade: UnidadeResultado, valores: ValoresLote | undefined): number | null {
@@ -390,7 +390,6 @@ interface CartaoLoteProps {
   valores: ValoresLote;
   onChange: <K extends keyof ValoresLote>(campo: K, valor: ValoresLote[K]) => void;
   onChangePrecoUnitario: (itemId: string, texto: string) => void;
-  onChangeMarcaItem: (itemId: string, campo: keyof MarcaModeloItem, texto: string) => void;
   itensAbertos: boolean;
   onAlternarItens: () => void;
   descricoesExpandidas: Set<string>;
@@ -422,12 +421,122 @@ function DescricaoComVerMais({
   );
 }
 
+const LIMITE_COMPOSICAO = 60;
+
+function ComposicaoCesta({
+  composicao,
+  onChange,
+  marcasDaProposta,
+}: {
+  composicao: ComposicaoItemDisputa[];
+  onChange: (novo: ComposicaoItemDisputa[]) => void;
+  marcasDaProposta: string[];
+}) {
+  const [aberta, setAberta] = useState(composicao.length > 0);
+  const preenchidos = composicao.filter((c) => c.marca.trim() || c.modelo.trim()).length;
+
+  function alterar(indice: number, campo: keyof ComposicaoItemDisputa, valor: string) {
+    onChange(composicao.map((c, i) => (i === indice ? { ...c, [campo]: valor } : c)));
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        onClick={() => setAberta((v) => !v)}
+        aria-expanded={aberta}
+        className="flex min-h-11 items-center gap-2 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-left text-base font-semibold text-forest-deep hover:bg-forest-mist"
+      >
+        <span aria-hidden="true">{aberta ? '▾' : '▸'}</span>
+        Marca e modelo da cesta/kit
+        {composicao.length > 0 && (
+          <span className="font-normal text-ink-soft">
+            ({preenchidos} de {composicao.length} preenchidos)
+          </span>
+        )}
+      </button>
+      {aberta && (
+        <div className="flex flex-col gap-3 rounded-lg border border-forest/20 bg-white p-4">
+          <p className="text-xs text-ink-soft">
+            Use quando o item for uma cesta básica ou kit: informe a marca e o modelo de cada componente.
+          </p>
+          {composicao.length === 0 && marcasDaProposta.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange(marcasDaProposta.map((marca) => ({ descricao: '', marca, modelo: '' })))}
+              className="self-start rounded-md border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest-deep hover:bg-forest-mist"
+            >
+              Usar as marcas da proposta ({marcasDaProposta.length})
+            </button>
+          )}
+          {composicao.map((c, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-1 gap-2 rounded-md border border-ink-soft/15 bg-paper p-3 sm:grid-cols-[2fr_1.5fr_1.5fr_auto] sm:items-end"
+            >
+              <label className="flex flex-col gap-1.5">
+                <span className={CLASSE_ROTULO}>Componente</span>
+                <input
+                  type="text"
+                  aria-label={`Componente ${i + 1}`}
+                  value={c.descricao}
+                  onChange={(e) => alterar(i, 'descricao', e.target.value)}
+                  placeholder="Ex.: Arroz agulhinha 5 kg"
+                  maxLength={200}
+                  className={CLASSE_CAMPO}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className={CLASSE_ROTULO}>Marca</span>
+                <input
+                  type="text"
+                  aria-label={`Marca do componente ${i + 1}`}
+                  value={c.marca}
+                  onChange={(e) => alterar(i, 'marca', e.target.value)}
+                  maxLength={80}
+                  className={CLASSE_CAMPO}
+                />
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className={CLASSE_ROTULO}>Modelo</span>
+                <input
+                  type="text"
+                  aria-label={`Modelo do componente ${i + 1}`}
+                  value={c.modelo}
+                  onChange={(e) => alterar(i, 'modelo', e.target.value)}
+                  maxLength={80}
+                  className={CLASSE_CAMPO}
+                />
+              </label>
+              <button
+                type="button"
+                aria-label={`Remover componente ${i + 1}`}
+                onClick={() => onChange(composicao.filter((_, j) => j !== i))}
+                className="min-h-11 rounded-md border border-ink-soft/30 px-3 text-sm text-ink-soft hover:bg-white"
+              >
+                Remover
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            disabled={composicao.length >= LIMITE_COMPOSICAO}
+            onClick={() => onChange([...composicao, { descricao: '', marca: '', modelo: '' }])}
+            className="min-h-11 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-sm font-semibold text-forest-deep hover:bg-forest-mist disabled:opacity-50"
+          >
+            + Adicionar componente
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CartaoLote({
   unidade,
   valores,
   onChange,
   onChangePrecoUnitario,
-  onChangeMarcaItem,
   itensAbertos,
   onAlternarItens,
   descricoesExpandidas,
@@ -770,6 +879,14 @@ function CartaoLote({
         </div>
       )}
 
+      {ehItem && (
+        <ComposicaoCesta
+          composicao={valores.composicao}
+          onChange={(novo) => onChange('composicao', novo)}
+          marcasDaProposta={itemUnico?.item.propostaCliente?.marcasComposicao ?? []}
+        />
+      )}
+
       {!ehItem && (
         <div className="flex flex-col gap-3">
           <button
@@ -838,30 +955,6 @@ function CartaoLote({
                           {unit != null ? formatarMoeda(unit * item.quantidade) : '—'}
                         </span>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="flex flex-col gap-1">
-                        <span className={CLASSE_ROTULO}>Marca (opcional)</span>
-                        <input
-                          type="text"
-                          aria-label={`Marca do item ${item.numero}`}
-                          value={valores.marcasItens[item.id]?.marca ?? ''}
-                          onChange={(e) => onChangeMarcaItem(item.id, 'marca', e.target.value)}
-                          maxLength={80}
-                          className={CLASSE_CAMPO}
-                        />
-                      </label>
-                      <label className="flex flex-col gap-1">
-                        <span className={CLASSE_ROTULO}>Modelo (opcional)</span>
-                        <input
-                          type="text"
-                          aria-label={`Modelo do item ${item.numero}`}
-                          value={valores.marcasItens[item.id]?.modelo ?? ''}
-                          onChange={(e) => onChangeMarcaItem(item.id, 'modelo', e.target.value)}
-                          maxLength={80}
-                          className={CLASSE_CAMPO}
-                        />
-                      </label>
                     </div>
                   </div>
                 );
@@ -1000,12 +1093,11 @@ export function DisputaFormModal({
         motivoHabilitacao: linha.motivoPerdaHabilitacao ?? '',
         justificativaOutro: linha.motivoPerdaHabilitacao === 'outro' ? (linha.observacao ?? '') : '',
         precosUnitarios: precos,
-        marcasItens: Object.fromEntries(
-          Object.entries(linha.marcasItens ?? {}).map(([itemId, mm]) => [
-            itemId,
-            { marca: mm.marca ?? '', modelo: mm.modelo ?? '' },
-          ]),
-        ),
+        composicao: (linha.composicaoItens ?? []).map((c) => ({
+          descricao: c.descricao ?? '',
+          marca: c.marca ?? '',
+          modelo: c.modelo ?? '',
+        })),
       };
     });
     setValoresPorUnidade(valores);
@@ -1052,17 +1144,6 @@ export function DisputaFormModal({
     setValoresPorUnidade((atual) => {
       const base = atual[chave] ?? VALORES_VAZIOS;
       return { ...atual, [chave]: { ...base, precosUnitarios: { ...base.precosUnitarios, [itemId]: texto } } };
-    });
-  }
-
-  function atualizarMarcaItem(chave: string, itemId: string, campo: keyof MarcaModeloItem, texto: string) {
-    setValoresPorUnidade((atual) => {
-      const base = atual[chave] ?? VALORES_VAZIOS;
-      const anterior = base.marcasItens[itemId] ?? { marca: '', modelo: '' };
-      return {
-        ...atual,
-        [chave]: { ...base, marcasItens: { ...base.marcasItens, [itemId]: { ...anterior, [campo]: texto } } },
-      };
     });
   }
 
@@ -1153,14 +1234,11 @@ export function DisputaFormModal({
         });
       }
 
-      const marcasItens: Record<string, MarcaModeloItem> = {};
-      if (!ehItem) {
-        Object.entries(v.marcasItens).forEach(([itemId, mm]) => {
-          const marca = mm.marca.trim();
-          const modelo = mm.modelo.trim();
-          if (marca || modelo) marcasItens[itemId] = { marca, modelo };
-        });
-      }
+      const composicaoItens = ehItem
+        ? v.composicao
+            .map((c) => ({ descricao: c.descricao.trim(), marca: c.marca.trim(), modelo: c.modelo.trim() }))
+            .filter((c) => c.descricao || c.marca || c.modelo)
+        : [];
 
       itens.push({
         ...(ehItem ? { itemId: unidade.chave } : { grupoId: unidade.chave }),
@@ -1185,7 +1263,7 @@ export function DisputaFormModal({
               ? 'inabilitado'
               : undefined,
         precosUnitariosItens: !ehItem && Object.keys(precosUnitarios).length > 0 ? precosUnitarios : undefined,
-        marcasItens: !ehItem && Object.keys(marcasItens).length > 0 ? marcasItens : undefined,
+        composicaoItens: composicaoItens.length > 0 ? composicaoItens : undefined,
         vitoriaPorConvocacao: ehVitoriaPorConvocacao({ resultadoItem: v.resultado, posicao }),
       });
     }
@@ -1453,7 +1531,6 @@ export function DisputaFormModal({
                     valores={valoresPorUnidade[unidade.chave] ?? VALORES_VAZIOS}
                     onChange={(campo, valor) => atualizarValor(unidade.chave, campo, valor)}
                     onChangePrecoUnitario={(itemId, texto) => atualizarPrecoUnitario(unidade.chave, itemId, texto)}
-                    onChangeMarcaItem={(itemId, campo, texto) => atualizarMarcaItem(unidade.chave, itemId, campo, texto)}
                     itensAbertos={itensAbertos.has(unidade.chave)}
                     onAlternarItens={() => alternar('itens', unidade.chave)}
                     descricoesExpandidas={descricoesExpandidas}
