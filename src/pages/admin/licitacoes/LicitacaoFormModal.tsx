@@ -2754,6 +2754,15 @@ function ComponentesItemEditor({
     componentes.map((c) => numeroParaCampoDecimal(c.quantidade, 3)),
   );
 
+  // Se a lista chegar de fora (importação do JSON, rascunho restaurado), abre a seção e
+  // refaz os textos das quantidades, que são guardados à parte por causa da máscara.
+  useEffect(() => {
+    if (componentes.length > 0) setAberto(true);
+    setQtdTextos((t) =>
+      t.length === componentes.length ? t : componentes.map((c) => numeroParaCampoDecimal(c.quantidade, 3)),
+    );
+  }, [componentes]);
+
   function alterar(indice: number, parcial: Partial<ComponenteItem>) {
     onChange(componentes.map((c, i) => (i === indice ? { ...c, ...parcial } : c)));
   }
