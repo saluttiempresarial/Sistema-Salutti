@@ -1236,56 +1236,98 @@ function ListaComponentesProposta({
   editavel: boolean
   onChange?: (indice: number, campo: 'marca' | 'modelo', valor: string) => void
 }) {
+  const preenchidos = componentes.filter((c) => (c.marca ?? '').trim() && (c.modelo ?? '').trim()).length
+  const completo = preenchidos === componentes.length
+  const colunas = 'sm:grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]'
+  const campo =
+    'w-full rounded-md border border-forest/30 bg-white px-3 py-2 font-body text-sm placeholder:text-ink-soft/50 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20'
   return (
-    <div className="flex flex-col gap-2">
-      <div className="font-body text-[10px] font-semibold uppercase tracking-wide text-ink-soft">
-        Componentes da cesta ({componentes.length}) — informe a marca e o modelo de cada um
+    <div className="overflow-hidden rounded-xl border border-ink-soft/15 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-soft/10 bg-forest-mist/40 px-4 py-3">
+        <div>
+          <div className="font-heading text-sm font-semibold text-forest-deep">
+            Componentes da cesta ({componentes.length})
+          </div>
+          {editavel && (
+            <div className="font-body text-xs text-ink-soft">
+              Informe a marca e o modelo de cada componente. A quantidade é por cesta.
+            </div>
+          )}
+        </div>
+        <span
+          className={`rounded-full px-2.5 py-1 font-body text-xs font-semibold ${
+            completo ? 'bg-forest text-white' : 'bg-amber-100 text-amber-900'
+          }`}
+        >
+          {preenchidos} de {componentes.length} completos
+        </span>
       </div>
-      <div className="hidden grid-cols-[2fr_0.8fr_1.4fr_1.4fr] gap-2 font-body text-[10px] font-semibold uppercase tracking-wide text-ink-soft sm:grid">
+      <div
+        className={`hidden gap-3 border-b border-ink-soft/10 px-4 py-2 font-body text-[10px] font-semibold uppercase tracking-wide text-ink-soft sm:grid ${colunas}`}
+      >
+        <span>Nº</span>
         <span>Componente</span>
-        <span>Quantidade</span>
         <span>Marca</span>
         <span>Modelo</span>
       </div>
-      {componentes.map((c, i) => (
-        <div
-          key={i}
-          className="grid grid-cols-1 gap-2 rounded-lg border border-ink-soft/10 bg-white p-2 sm:grid-cols-[2fr_0.8fr_1.4fr_1.4fr] sm:items-center"
-        >
-          <span className="font-body text-sm text-ink">{c.descricao}</span>
-          <span className="font-body text-sm text-ink-soft">
-            {formatarNumero(c.quantidade)}
-            {c.unidade ? ` ${c.unidade}` : ''}
-          </span>
-          {editavel ? (
-            <>
-              <input
-                type="text"
-                aria-label={`Marca do componente ${c.descricao}`}
-                value={c.marca ?? ''}
-                maxLength={80}
-                placeholder="marca"
-                onChange={(e) => onChange?.(i, 'marca', e.target.value)}
-                className="w-full rounded-lg border border-forest/30 bg-forest-mist/20 px-3 py-2 font-body text-sm focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
-              />
-              <input
-                type="text"
-                aria-label={`Modelo do componente ${c.descricao}`}
-                value={c.modelo ?? ''}
-                maxLength={80}
-                placeholder="modelo"
-                onChange={(e) => onChange?.(i, 'modelo', e.target.value)}
-                className="w-full rounded-lg border border-forest/30 bg-forest-mist/20 px-3 py-2 font-body text-sm focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
-              />
-            </>
-          ) : (
-            <>
-              <span className="font-body text-sm text-ink">{c.marca || '—'}</span>
-              <span className="font-body text-sm text-ink">{c.modelo || '—'}</span>
-            </>
-          )}
-        </div>
-      ))}
+      <ul className="divide-y divide-ink-soft/10">
+        {componentes.map((c, i) => {
+          const faltando = !(c.marca ?? '').trim() || !(c.modelo ?? '').trim()
+          return (
+            <li
+              key={i}
+              className={`grid grid-cols-1 gap-2 px-4 py-3 sm:items-center sm:gap-3 ${colunas} ${
+                i % 2 === 1 ? 'bg-forest-mist/15' : ''
+              }`}
+            >
+              <span className="hidden font-body text-xs font-semibold text-ink-soft sm:block">{i + 1}</span>
+              <div className="min-w-0">
+                <div className="font-body text-sm font-medium text-ink">
+                  <span className="mr-1 text-ink-soft sm:hidden">{i + 1}.</span>
+                  {c.descricao}
+                </div>
+                <span className="mt-1 inline-block rounded bg-ink-soft/10 px-1.5 py-0.5 font-body text-[11px] font-semibold text-ink-soft">
+                  Qtd. por cesta: {formatarNumero(c.quantidade)}
+                  {c.unidade ? ` ${c.unidade}` : ''}
+                </span>
+              </div>
+              {editavel ? (
+                <>
+                  <input
+                    type="text"
+                    aria-label={`Marca do componente ${c.descricao}`}
+                    value={c.marca ?? ''}
+                    maxLength={80}
+                    placeholder="Marca"
+                    onChange={(e) => onChange?.(i, 'marca', e.target.value)}
+                    className={`${campo} ${faltando && !(c.marca ?? '').trim() ? 'border-amber-400' : ''}`}
+                  />
+                  <input
+                    type="text"
+                    aria-label={`Modelo do componente ${c.descricao}`}
+                    value={c.modelo ?? ''}
+                    maxLength={80}
+                    placeholder="Modelo"
+                    onChange={(e) => onChange?.(i, 'modelo', e.target.value)}
+                    className={`${campo} ${faltando && !(c.modelo ?? '').trim() ? 'border-amber-400' : ''}`}
+                  />
+                </>
+              ) : (
+                <>
+                  <span className="font-body text-sm text-ink">
+                    <span className="mr-1 text-[10px] font-semibold uppercase text-ink-soft sm:hidden">Marca:</span>
+                    {c.marca || '—'}
+                  </span>
+                  <span className="font-body text-sm text-ink">
+                    <span className="mr-1 text-[10px] font-semibold uppercase text-ink-soft sm:hidden">Modelo:</span>
+                    {c.modelo || '—'}
+                  </span>
+                </>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
