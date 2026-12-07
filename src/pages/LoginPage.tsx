@@ -81,7 +81,7 @@ export function LoginPage() {
             Consultoria Estratégica para o Mercado Público
           </p>
           <div aria-hidden="true" className="mt-5 h-px w-24 bg-brass-light" />
-          <h1 className="mt-8 font-['Lora',serif] text-4xl font-semibold leading-[1.15] tracking-tight xl:text-[3.25rem]">
+          <h1 className="mt-8 font-['Lora',serif] text-4xl font-semibold leading-[1.15] tracking-tight text-white xl:text-[3.25rem]">
             Inteligência, planejamento e segurança nas contratações públicas.
           </h1>
           <ul className="mt-12 space-y-6">
