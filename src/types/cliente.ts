@@ -117,6 +117,7 @@ export const SEGMENTOS_DISPONIVEIS = [
   'Máquinas e Ferramentas',
   'Materiais de Construção',
   'Alimentos',
+  'Tecnologia e Informática',
   'Outros',
 ]
 
