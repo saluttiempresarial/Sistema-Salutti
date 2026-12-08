@@ -105,6 +105,9 @@ function campoParaNumeroDecimal(texto: string, casas: number): number | undefine
 // Data (yyyy-mm-dd) no fuso local a partir de um ISO — campo "Homologada em".
 function isoParaDataLocal(iso?: string): string {
   if (!iso) return '';
+  // Coluna `date` (migração 074): já vem como AAAA-MM-DD. NÃO passar por new Date(),
+  // que leria a data como UTC e mostraria o dia anterior em Brasília.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   const p = (n: number) => String(n).padStart(2, '0');
@@ -1243,7 +1246,7 @@ export function DisputaFormModal({
             ? new Date(prazoAcaoTexto).toISOString()
             : undefined,
         homologadoEm:
-          comAndamento && homologada && dataHomologacao ? new Date(`${dataHomologacao}T12:00:00`).toISOString() : undefined,
+          comAndamento && homologada && dataHomologacao ? dataHomologacao : undefined,
         itens,
       });
       onClose();
