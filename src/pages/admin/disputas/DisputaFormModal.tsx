@@ -316,8 +316,12 @@ interface ValoresLote {
   motivoHabilitacao: MotivoPerdaHabilitacao | '';
   // Justificativa quando o motivo/origem é "Outro" (gravada em disputa_itens.observacao).
   justificativaOutro: string;
-  // GRUPO: preço final unitário opcional por item (itemId → texto).
+  // GRUPO: preço final unitário por item (itemId → texto).
   precosUnitarios: Record<string, string>;
+  // GRUPO: como o valor do grupo é considerado. 'total' = só o lance do grupo inteiro
+  // (sem preço por item); 'itens' = preço de cada item e o total é a soma dos preenchidos.
+  // Não tem coluna própria: ao reabrir, vale 'itens' quando há preços por item gravados.
+  modoPreco: 'total' | 'itens';
 }
 
 const VALORES_VAZIOS: ValoresLote = {
@@ -332,10 +336,37 @@ const VALORES_VAZIOS: ValoresLote = {
   motivoHabilitacao: '',
   justificativaOutro: '',
   precosUnitarios: {},
+  modoPreco: 'total',
 };
 
+/** GRUPO: soma (preço unitário × quantidade) dos itens que já têm preço. */
+function somaPrecosItens(
+  unidade: UnidadeResultado,
+  valores: ValoresLote | undefined,
+): { valor: number; preenchidos: number; total: number } | null {
+  if (unidade.tipo !== 'grupo') return null;
+  let soma = 0;
+  let preenchidos = 0;
+  unidade.itens.forEach(({ item }) => {
+    const unit = campoParaNumeroDecimal(valores?.precosUnitarios[item.id] ?? '', 2);
+    if (unit == null) return;
+    preenchidos++;
+    soma += unit * item.quantidade;
+  });
+  return { valor: Math.round(soma * 100) / 100, preenchidos, total: unidade.itens.length };
+}
+
+/** Valor ofertado que vale: no GRUPO por itens, a soma dos preenchidos; nos demais, o digitado. */
+function valorOfertadoEfetivo(unidade: UnidadeResultado, valores: ValoresLote | undefined): number | null {
+  if (unidade.tipo === 'grupo' && valores?.modoPreco === 'itens') {
+    const soma = somaPrecosItens(unidade, valores);
+    return soma && soma.preenchidos > 0 ? soma.valor : null;
+  }
+  return campoParaNumeroDecimal(valores?.valorOfertadoTexto ?? '', 2) ?? null;
+}
+
 function totalOfertadoDaUnidade(unidade: UnidadeResultado, valores: ValoresLote | undefined): number | null {
-  const digitado = campoParaNumeroDecimal(valores?.valorOfertadoTexto ?? '', 2);
+  const digitado = valorOfertadoEfetivo(unidade, valores);
   if (digitado == null) return null;
   if (unidade.tipo === 'grupo') return digitado;
   return Math.round(digitado * (unidade.itens[0]?.item.quantidade ?? 1) * 100) / 100;
@@ -494,7 +525,8 @@ function CartaoLote({
   const baseTexto = ehItem ? 'unitário' : 'total';
 
   const posicao = valores.posicaoTexto && Number(valores.posicaoTexto) > 0 ? Number(valores.posicaoTexto) : null;
-  const ofertado = campoParaNumeroDecimal(valores.valorOfertadoTexto, 2);
+  const modoItens = !ehItem && valores.modoPreco === 'itens';
+  const ofertado = valorOfertadoEfetivo(unidade, valores);
   const totalDoItem = ehItem ? totalOfertadoDaUnidade(unidade, valores) : null;
   const desagio = referencia > 0 && ofertado != null ? (1 - ofertado / referencia) * 100 : null;
   const acimaDoMinimo = minimo != null && minimo > 0 && ofertado != null ? (ofertado / minimo - 1) * 100 : null;
@@ -511,23 +543,7 @@ function CartaoLote({
   const vencedorAcimaDoMinimo =
     vencedor != null && vencedor > 0 && minimo != null && minimo > 0 ? vencedor >= minimo : null;
   // Soma dos itens do GRUPO (preço unitário × quantidade), quando informados.
-  const somaItens = !ehItem
-    ? (() => {
-        let soma = 0;
-        let algum = false;
-        let todos = true;
-        unidade.itens.forEach(({ item }) => {
-          const unit = campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2);
-          if (unit == null) {
-            todos = false;
-            return;
-          }
-          algum = true;
-          soma += unit * item.quantidade;
-        });
-        return algum ? { valor: Math.round(soma * 100) / 100, todos } : null;
-      })()
-    : null;
+  const somaItens = somaPrecosItens(unidade, valores);
   const resultado = valores.resultado;
   const perdaPorHabilitacao = resultado === 'desclassificado' || resultado === 'inabilitado';
 
@@ -596,6 +612,35 @@ function CartaoLote({
         <div className="rounded-lg border border-brass/40 bg-brass-pale px-3 py-2 text-xs text-brass">{unidade.aviso}</div>
       )}
 
+      {!ehItem && (
+        <div className="flex flex-col gap-1.5">
+          <span className={CLASSE_ROTULO}>Como considerar o valor do grupo? *</span>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={!modoItens}
+              onClick={() => onChange('modoPreco', 'total')}
+              className={`${CLASSE_BOTAO_BASE} ${!modoItens ? CLASSE_BOTAO_ON : CLASSE_BOTAO_OFF}`}
+            >
+              Valor total do grupo
+            </button>
+            <button
+              type="button"
+              aria-pressed={modoItens}
+              onClick={() => onChange('modoPreco', 'itens')}
+              className={`${CLASSE_BOTAO_BASE} ${modoItens ? CLASSE_BOTAO_ON : CLASSE_BOTAO_OFF}`}
+            >
+              Soma dos itens
+            </button>
+          </div>
+          <span className="text-[11px] text-ink-soft">
+            {modoItens
+              ? 'Informe o preço de cada item abaixo. O total do grupo é a soma dos itens preenchidos.'
+              : 'Informe só o lance do grupo inteiro. Os preços por item não são preenchidos.'}
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
         <div className="flex flex-col gap-1.5">
           <span className={CLASSE_ROTULO}>Valor de referência ({baseTexto})</span>
@@ -609,24 +654,32 @@ function CartaoLote({
           <span className={CLASSE_ROTULO}>
             Valor ofertado {ehItem ? '(unitário)' : 'total'} *
           </span>
-          <input
-            type="text"
-            inputMode="decimal"
-            aria-label="Valor ofertado"
-            value={valores.valorOfertadoTexto}
-            onChange={(e) => onChange('valorOfertadoTexto', e.target.value)}
-            onBlur={() =>
-              onChange('valorOfertadoTexto', numeroParaCampoMoeda(campoParaNumeroDecimal(valores.valorOfertadoTexto, 2)))
-            }
-            placeholder="R$ 0,00"
-            className={CLASSE_CAMPO}
-          />
+          {modoItens ? (
+            <div aria-label="Valor ofertado" className={CLASSE_LEITURA}>
+              {ofertado != null ? formatarMoeda(ofertado) : '—'}
+            </div>
+          ) : (
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Valor ofertado"
+              value={valores.valorOfertadoTexto}
+              onChange={(e) => onChange('valorOfertadoTexto', e.target.value)}
+              onBlur={() =>
+                onChange('valorOfertadoTexto', numeroParaCampoMoeda(campoParaNumeroDecimal(valores.valorOfertadoTexto, 2)))
+              }
+              placeholder="R$ 0,00"
+              className={CLASSE_CAMPO}
+            />
+          )}
           <span className="text-[11px] text-ink-soft">
             {ehItem
               ? totalDoItem != null
                 ? `último lance · total do item: ${formatarMoeda(totalDoItem)}`
                 : 'último lance (preço unitário)'
-              : 'último lance do lote inteiro'}
+              : modoItens
+                ? `soma dos itens preenchidos (${somaItens?.preenchidos ?? 0} de ${unidade.itens.length})`
+                : 'último lance do lote inteiro'}
           </span>
 
         </div>
@@ -648,36 +701,22 @@ function CartaoLote({
         </div>
       </div>
 
-      {somaItens && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 ${
-            somaItens.todos && ofertado != null && ofertado !== somaItens.valor
-              ? 'border-brass/50 bg-brass-pale/60'
-              : 'border-forest/25 bg-forest-mist/50'
-          }`}
-        >
+      {modoItens && somaItens && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-forest/25 bg-forest-mist/50 px-4 py-3">
           <div className="flex flex-col gap-0.5">
-            <span className={CLASSE_ROTULO}>Soma dos itens (unitário × quantidade)</span>
-            <span className="text-xl font-bold text-forest-deep">{formatarMoeda(somaItens.valor)}</span>
-            {!somaItens.todos && <span className="text-xs text-ink-soft">faltam preços unitários em alguns itens</span>}
-            {somaItens.todos && ofertado != null && ofertado === somaItens.valor && (
-              <span className="text-sm font-semibold text-forest-deep">✓ confere com o total informado</span>
+            <span className={CLASSE_ROTULO}>Total do grupo (soma dos itens preenchidos)</span>
+            <span className="text-xl font-bold text-forest-deep">
+              {somaItens.preenchidos > 0 ? formatarMoeda(somaItens.valor) : '—'}
+            </span>
+            {somaItens.preenchidos === 0 && (
+              <span className="text-xs text-ink-soft">preencha o preço de pelo menos um item</span>
             )}
-            {somaItens.todos && ofertado != null && ofertado !== somaItens.valor && (
-              <span className="text-sm font-semibold text-brass">
-                difere do total informado em {formatarMoeda(Math.abs(somaItens.valor - ofertado))}
+            {somaItens.preenchidos > 0 && somaItens.preenchidos < somaItens.total && (
+              <span className="text-xs text-brass">
+                faltam preços em {somaItens.total - somaItens.preenchidos} de {somaItens.total} itens — só os preenchidos entram na soma
               </span>
             )}
           </div>
-          {somaItens.todos && ofertado !== somaItens.valor && (
-            <button
-              type="button"
-              onClick={() => onChange('valorOfertadoTexto', numeroParaCampoMoeda(somaItens.valor))}
-              className="min-h-11 rounded-md border border-forest bg-white px-4 text-sm font-semibold text-forest-deep hover:bg-forest-mist"
-            >
-              Usar a soma como total
-            </button>
-          )}
         </div>
       )}
 
@@ -827,16 +866,18 @@ function CartaoLote({
 
       {!ehItem && (
         <div className="flex flex-col gap-3">
-          <button
-            type="button"
-            onClick={onAlternarItens}
-            aria-expanded={itensAbertos}
-            className="flex min-h-11 items-center gap-2 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-left text-base font-semibold text-forest-deep hover:bg-forest-mist"
-          >
-            <span aria-hidden="true">{itensAbertos ? '▾' : '▸'}</span>
-            {itensAbertos ? 'Ocultar itens' : 'Ver itens'} ({unidade.itens.length})
-          </button>
-          {itensAbertos && (
+          {!modoItens && (
+            <button
+              type="button"
+              onClick={onAlternarItens}
+              aria-expanded={itensAbertos}
+              className="flex min-h-11 items-center gap-2 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-left text-base font-semibold text-forest-deep hover:bg-forest-mist"
+            >
+              <span aria-hidden="true">{itensAbertos ? '▾' : '▸'}</span>
+              {itensAbertos ? 'Ocultar itens' : 'Ver itens'} ({unidade.itens.length})
+            </button>
+          )}
+          {(modoItens || itensAbertos) && (
             <div className="flex flex-col gap-3">
               {unidade.itens.map(({ item, minimoUnitario }) => {
                 const unit = campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2);
@@ -869,8 +910,9 @@ function CartaoLote({
                           {minimoUnitario > 0 ? formatarMoeda(minimoUnitario) : '—'}
                         </span>
                       </div>
+                      {modoItens && (
                       <label className="flex flex-col gap-1">
-                        <span className={CLASSE_ROTULO}>Preço final unitário (opcional)</span>
+                        <span className={CLASSE_ROTULO}>Preço final unitário</span>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -887,12 +929,15 @@ function CartaoLote({
                           className={CLASSE_CAMPO}
                         />
                       </label>
+                      )}
+                      {modoItens && (
                       <div className="flex flex-col gap-1 rounded-md border border-forest/25 bg-forest-mist/50 px-3 py-2">
                         <span className={CLASSE_ROTULO}>Total do item</span>
                         <span className="text-sm font-bold text-forest-deep">
                           {unit != null ? formatarMoeda(unit * item.quantidade) : '—'}
                         </span>
                       </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -1031,6 +1076,8 @@ export function DisputaFormModal({
         motivoHabilitacao: linha.motivoPerdaHabilitacao ?? '',
         justificativaOutro: linha.motivoPerdaHabilitacao === 'outro' ? (linha.observacao ?? '') : '',
         precosUnitarios: precos,
+        // Sem coluna própria: preços por item gravados => o grupo foi lançado "por itens".
+        modoPreco: ehGrupo && Object.keys(precos).length > 0 ? 'itens' : 'total',
       };
     });
     setValoresPorUnidade(valores);
@@ -1142,12 +1189,24 @@ export function DisputaFormModal({
     for (const unidade of unidades) {
       const v = valoresPorUnidade[unidade.chave];
       if (!v) continue;
-      const algoPreenchido = !!v.posicaoTexto || !!v.valorOfertadoTexto.trim() || !!v.resultado;
+      const porItens = unidade.tipo === 'grupo' && v.modoPreco === 'itens';
+      const algoPreenchido =
+        !!v.posicaoTexto ||
+        !!v.valorOfertadoTexto.trim() ||
+        !!v.resultado ||
+        (porItens && Object.values(v.precosUnitarios).some((t) => t.trim() !== ''));
       if (!algoPreenchido) continue; // lote que o analista ainda não registrou
 
-      const ofertado = campoParaNumeroDecimal(v.valorOfertadoTexto, 2);
+      const ofertado = valorOfertadoEfetivo(unidade, v);
       const posicao = v.posicaoTexto ? Number(v.posicaoTexto) : undefined;
-      if (ofertado == null) return { itens, erro: `${unidade.rotulo}: informe o valor ofertado.` };
+      if (ofertado == null) {
+        return {
+          itens,
+          erro: porItens
+            ? `${unidade.rotulo}: informe o preço de pelo menos um item (ou escolha "Valor total do grupo").`
+            : `${unidade.rotulo}: informe o valor ofertado.`,
+        };
+      }
       if (posicao == null || !(posicao >= 1)) return { itens, erro: `${unidade.rotulo}: informe a posição final.` };
       if (!v.resultado) return { itens, erro: `${unidade.rotulo}: informe o resultado.` };
 
@@ -1160,7 +1219,9 @@ export function DisputaFormModal({
       const comVencedor = posicao >= 2;
       const emHabilitacao = v.resultado === 'desclassificado' || v.resultado === 'inabilitado';
       const precosUnitarios: Record<string, number> = {};
-      if (!ehItem) {
+      // Só grava preço por item quando o grupo foi lançado "por itens"; no modo "total"
+      // o valor por item fica vazio (é o que, ao reabrir, define o modo).
+      if (!ehItem && porItens) {
         Object.entries(v.precosUnitarios).forEach(([itemId, texto]) => {
           const numero = campoParaNumeroDecimal(texto, 2);
           if (numero != null) precosUnitarios[itemId] = numero;
