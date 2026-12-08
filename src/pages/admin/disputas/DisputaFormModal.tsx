@@ -678,7 +678,11 @@ function CartaoLote({
                 ? `último lance · total do item: ${formatarMoeda(totalDoItem)}`
                 : 'último lance (preço unitário)'
               : modoItens
-                ? `soma dos itens preenchidos (${somaItens?.preenchidos ?? 0} de ${unidade.itens.length})`
+                ? somaItens && somaItens.preenchidos > 0
+                  ? `soma dos itens preenchidos (${somaItens.preenchidos} de ${unidade.itens.length})${
+                      somaItens.preenchidos < somaItens.total ? ' — faltam preços; só os preenchidos entram na soma' : ''
+                    }`
+                  : 'preencha o preço de pelo menos um item'
                 : 'último lance do lote inteiro'}
           </span>
 
@@ -700,25 +704,6 @@ function CartaoLote({
           </select>
         </div>
       </div>
-
-      {modoItens && somaItens && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-forest/25 bg-forest-mist/50 px-4 py-3">
-          <div className="flex flex-col gap-0.5">
-            <span className={CLASSE_ROTULO}>Total do grupo (soma dos itens preenchidos)</span>
-            <span className="text-xl font-bold text-forest-deep">
-              {somaItens.preenchidos > 0 ? formatarMoeda(somaItens.valor) : '—'}
-            </span>
-            {somaItens.preenchidos === 0 && (
-              <span className="text-xs text-ink-soft">preencha o preço de pelo menos um item</span>
-            )}
-            {somaItens.preenchidos > 0 && somaItens.preenchidos < somaItens.total && (
-              <span className="text-xs text-brass">
-                faltam preços em {somaItens.total - somaItens.preenchidos} de {somaItens.total} itens — só os preenchidos entram na soma
-              </span>
-            )}
-          </div>
-        </div>
-      )}
 
       <div className="flex flex-col gap-1.5">
         <span className={CLASSE_ROTULO}>Resultado *</span>
