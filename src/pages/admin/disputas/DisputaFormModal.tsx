@@ -1364,7 +1364,8 @@ export function DisputaFormModal({
         {/* Linha de resumo automática + selo calculado. */}
         {participou !== null && (
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-forest/20 bg-forest-mist/50 px-4 py-3">
-            <span className="text-[13px] font-semibold text-ink">{resumoDaLinha}</span>
+            {/* "Não participou" já aparece no selo ao lado: não repete o texto. */}
+            {participou !== false && <span className="text-[13px] font-semibold text-ink">{resumoDaLinha}</span>}
             {seloCalculado && (
               <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${SELO_ESTILO[seloCalculado]}`}>
                 {SELO_RESULTADO_LABEL[seloCalculado].toUpperCase()}
@@ -1390,15 +1391,16 @@ export function DisputaFormModal({
                   { valor: true, rotulo: 'Sim' },
                   { valor: false, rotulo: 'Não' },
                 ]
-                  // Com "Sim" marcado, só ele aparece (clicar de novo desfaz e o "Não" volta).
-                  .filter((opcao) => participou !== true || opcao.valor === true)
+                  // Com "Sim" ou "Não" marcado, só a opção escolhida aparece (clicar de novo desfaz
+                  // e a outra volta).
+                  .filter((opcao) => participou === null || opcao.valor === participou)
                   .map((opcao) => (
                   <button
                     key={opcao.rotulo}
                     type="button"
                     aria-pressed={participou === opcao.valor}
-                    title={participou === true ? 'Clique para desfazer' : undefined}
-                    onClick={() => setParticipou(participou === true && opcao.valor ? null : opcao.valor)}
+                    title={participou !== null ? 'Clique para desfazer' : undefined}
+                    onClick={() => setParticipou(participou === opcao.valor ? null : opcao.valor)}
                     className={`${CLASSE_BOTAO_BASE} min-w-24 ${
                       participou === opcao.valor
                         ? opcao.valor
