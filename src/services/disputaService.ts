@@ -32,7 +32,6 @@ import {
   DisputaFormData,
   DisputaResultadoLinha,
   DisputaResultadoLinhaFormData,
-  ComposicaoItemDisputa,
   ResultadoDisputa,
   ResultadoItemDisputa,
   MotivoPerdaHabilitacao,
@@ -94,8 +93,6 @@ interface DisputaItemRow {
   // Migração 070
   valor_ofertado_total?: number | null
   precos_unitarios_itens?: Record<string, number> | null
-  // Migração 072
-  composicao_itens?: ComposicaoItemDisputa[] | null
   criado_em: string
   atualizado_em: string
 }
@@ -121,7 +118,6 @@ function paraDisputaResultadoLinha(row: DisputaItemRow): DisputaResultadoLinha {
     motivoPerda: row.motivo_perda ?? undefined,
     valorOfertadoTotal: row.valor_ofertado_total ?? undefined,
     precosUnitariosItens: row.precos_unitarios_itens ?? undefined,
-    composicaoItens: row.composicao_itens ?? undefined,
   }
 }
 
@@ -197,7 +193,6 @@ function paraColunasItem(linha: DisputaResultadoLinhaFormData, disputaId: string
     motivo_perda: linha.motivoPerda ?? null,
     valor_ofertado_total: linha.valorOfertadoTotal ?? null,
     precos_unitarios_itens: linha.precosUnitariosItens ?? null,
-    composicao_itens: linha.composicaoItens && linha.composicaoItens.length > 0 ? linha.composicaoItens : null,
   }
 }
 
