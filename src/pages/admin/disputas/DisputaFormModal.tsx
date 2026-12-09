@@ -553,6 +553,12 @@ function CartaoLote({
       ? 'border-red-200 bg-red-50/60'
       : 'border-ink-soft/15 bg-white';
 
+  // GRUPO (lote): moldura verde e cabeçalho em faixa verde-clara, igual à aba Itens da
+  // licitação — separa os grupos dos itens individuais. Só o fundo segue a posição.
+  // No cabeçalho verde-claro do grupo, os selos ficam brancos para não sumirem.
+  const fundoPilula = ehItem ? 'bg-forest-mist' : 'bg-white';
+  const estiloFundo = emPrimeiro ? 'bg-forest-mist/40' : atrasDoPrimeiro ? 'bg-red-50/60' : 'bg-white';
+
   // Motivo/origem: se o valor salvo é de um motivo agrupado (modelo anterior),
   // ele continua aparecendo para não sumir ao reabrir.
   const motivosDisponiveis: MotivoPerdaHabilitacao[] =
@@ -563,8 +569,16 @@ function CartaoLote({
   const posicaoSelect = valores.posicaoTexto && Number(valores.posicaoTexto) >= 5 ? '5' : valores.posicaoTexto;
 
   return (
-    <div className={`flex flex-col gap-4 rounded-[10px] border p-[18px] font-body ${estiloCard}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div
+      className={`flex flex-col gap-4 overflow-hidden p-[18px] font-body ${
+        ehItem ? `rounded-[10px] border ${estiloCard}` : `rounded-xl border-2 border-forest ${estiloFundo}`
+      }`}
+    >
+      <div
+        className={`flex flex-wrap items-start justify-between gap-2 ${
+          ehItem ? '' : '-mx-[18px] -mt-[18px] border-b border-forest/30 bg-forest-mist px-[18px] py-3'
+        }`}
+      >
         <div className="min-w-0 flex-1">
           <div className="text-[15px] font-semibold text-ink">{unidade.rotulo}</div>
           <div className="mt-0.5 text-[13px] text-ink-soft">
@@ -588,19 +602,19 @@ function CartaoLote({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-semibold text-forest-deep">
+          <span className={`rounded-full ${fundoPilula} px-2.5 py-1 text-xs font-semibold text-forest-deep`}>
             Deságio s/ referência: {formatarPercentual(desagio, false)}
           </span>
           <span
             className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-              diferencaVencedor != null ? 'bg-red-50 text-red-700' : 'bg-forest-mist text-forest-deep'
+              diferencaVencedor != null ? 'bg-red-50 text-red-700' : `${fundoPilula} text-forest-deep`
             }`}
           >
             {diferencaVencedor != null ? 'Diferença p/ vencedor' : 'Acima do mínimo'}:{' '}
             {formatarPercentual(diferencaVencedor != null ? diferencaVencedor : acimaDoMinimo, true)}
           </span>
           {emPrimeiro && (
-            <span className="rounded-full bg-forest-mist px-2.5 py-1 text-xs font-bold text-forest-deep">Cliente em 1º</span>
+            <span className={`rounded-full ${fundoPilula} px-2.5 py-1 text-xs font-bold text-forest-deep`}>Cliente em 1º</span>
           )}
           {atrasDoPrimeiro && (
             <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">Cliente em {posicao}º</span>
