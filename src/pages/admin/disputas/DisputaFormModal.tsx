@@ -451,6 +451,22 @@ function DescricaoComVerMais({
   );
 }
 
+// Marca e modelo informados pelo cliente na Proposta: em destaque, separados da descrição.
+function MarcaModelo({ marca, modelo }: { marca?: string; modelo?: string }) {
+  const chip = (rotulo: string, valor?: string) => (
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-forest/25 bg-forest-mist px-3 py-1 text-sm">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{rotulo}</span>
+      <span className={valor ? 'font-bold text-forest-deep' : 'text-ink-soft'}>{valor || '—'}</span>
+    </span>
+  );
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+      {chip('Marca', marca)}
+      {chip('Modelo', modelo)}
+    </div>
+  );
+}
+
 // Cesta básica/kit (migração 073): componentes do item com a quantidade por cesta e a
 // marca e o modelo informados pelo cliente na Proposta Comercial. Só leitura.
 function ComponentesDaCesta({ componentes }: { componentes: ComponenteItem[] }) {
@@ -585,7 +601,7 @@ function CartaoLote({
             {ehItem
               ? itemUnico?.item.componentes && itemUnico.item.componentes.length > 0
                 ? `Cesta/kit com ${itemUnico.item.componentes.length} componentes · Qtd. ${formatarNumero(itemUnico.item.quantidade ?? 0)}`
-                : `${itemUnico?.item.propostaCliente?.marca || '—'} · ${itemUnico?.item.propostaCliente?.modelo || '—'} · Qtd. ${formatarNumero(itemUnico?.item.quantidade ?? 0)}`
+                : `Qtd. ${formatarNumero(itemUnico?.item.quantidade ?? 0)}`
               : `Lote com ${unidade.itens.length} itens`}
           </div>
           {ehItem && itemUnico && (
@@ -597,16 +613,19 @@ function CartaoLote({
               />
             </div>
           )}
+          {ehItem && itemUnico && !(itemUnico.item.componentes && itemUnico.item.componentes.length > 0) && (
+            <MarcaModelo marca={itemUnico.item.propostaCliente?.marca} modelo={itemUnico.item.propostaCliente?.modelo} />
+          )}
           {ehItem && itemUnico?.item.componentes && itemUnico.item.componentes.length > 0 && (
             <ComponentesDaCesta componentes={itemUnico.item.componentes} />
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full ${fundoPilula} px-2.5 py-1 text-xs font-semibold text-forest-deep`}>
+          <span className={`rounded-full ${fundoPilula} px-4 py-2 text-sm font-semibold text-forest-deep`}>
             Deságio s/ referência: {formatarPercentual(desagio, false)}
           </span>
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${
               diferencaVencedor != null ? 'bg-red-50 text-red-700' : `${fundoPilula} text-forest-deep`
             }`}
           >
@@ -614,10 +633,10 @@ function CartaoLote({
             {formatarPercentual(diferencaVencedor != null ? diferencaVencedor : acimaDoMinimo, true)}
           </span>
           {emPrimeiro && (
-            <span className={`rounded-full ${fundoPilula} px-2.5 py-1 text-xs font-bold text-forest-deep`}>Cliente em 1º</span>
+            <span className={`rounded-full ${fundoPilula} px-4 py-2 text-sm font-bold text-forest-deep`}>Cliente em 1º</span>
           )}
           {atrasDoPrimeiro && (
-            <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700">Cliente em {posicao}º</span>
+            <span className="rounded-full bg-red-50 px-4 py-2 text-sm font-bold text-red-700">Cliente em {posicao}º</span>
           )}
         </div>
       </div>
@@ -641,7 +660,11 @@ function CartaoLote({
             <button
               type="button"
               aria-pressed={modoItens}
-              onClick={() => onChange('modoPreco', 'itens')}
+              onClick={() => {
+                onChange('modoPreco', 'itens');
+                // Ao lançar por itens, abre a lista para preencher os preços.
+                if (!itensAbertos) onAlternarItens();
+              }}
               className={`${CLASSE_BOTAO_BASE} ${modoItens ? CLASSE_BOTAO_ON : CLASSE_BOTAO_OFF}`}
             >
               Soma dos itens
@@ -686,7 +709,13 @@ function CartaoLote({
               className={CLASSE_CAMPO}
             />
           )}
-          <span className="text-[11px] text-ink-soft">
+          <span
+            className={`text-[11px] ${
+              modoItens && (somaItens?.preenchidos ?? 0) < unidade.itens.length
+                ? 'font-semibold text-red-700'
+                : 'text-ink-soft'
+            }`}
+          >
             {ehItem
               ? totalDoItem != null
                 ? `último lance · total do item: ${formatarMoeda(totalDoItem)}`
@@ -865,18 +894,16 @@ function CartaoLote({
 
       {!ehItem && (
         <div className="flex flex-col gap-3">
-          {!modoItens && (
-            <button
-              type="button"
-              onClick={onAlternarItens}
-              aria-expanded={itensAbertos}
-              className="flex min-h-11 items-center gap-2 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-left text-base font-semibold text-forest-deep hover:bg-forest-mist"
-            >
-              <span aria-hidden="true">{itensAbertos ? '▾' : '▸'}</span>
-              {itensAbertos ? 'Ocultar itens' : 'Ver itens'} ({unidade.itens.length})
-            </button>
-          )}
-          {(modoItens || itensAbertos) && (
+          <button
+            type="button"
+            onClick={onAlternarItens}
+            aria-expanded={itensAbertos}
+            className="flex min-h-11 items-center gap-2 self-start rounded-md border border-forest/40 bg-white px-4 py-2 text-left text-base font-semibold text-forest-deep hover:bg-forest-mist"
+          >
+            <span aria-hidden="true">{itensAbertos ? '▾' : '▸'}</span>
+            {itensAbertos ? 'Ocultar itens' : 'Ver itens'} ({unidade.itens.length})
+          </button>
+          {itensAbertos && (
             <div className="flex flex-col gap-3">
               {unidade.itens.map(({ item, minimoUnitario }) => {
                 const unit = campoParaNumeroDecimal(valores.precosUnitarios[item.id] ?? '', 2);
@@ -892,9 +919,7 @@ function CartaoLote({
                         expandida={descricoesExpandidas.has(item.id)}
                         onAlternar={() => onAlternarDescricao(item.id)}
                       />
-                      <span className="text-ink-soft">
-                        {item.propostaCliente?.marca || '—'} · {item.propostaCliente?.modelo || '—'}
-                      </span>
+                      <MarcaModelo marca={item.propostaCliente?.marca} modelo={item.propostaCliente?.modelo} />
                     </div>
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
                       <div className="flex flex-col gap-1 rounded-md border border-ink-soft/15 bg-paper px-3 py-2">
@@ -1051,8 +1076,6 @@ export function DisputaFormModal({
     setMotivoCancelamento(disputaEmEdicao?.motivoCancelamento ?? novaSituacao.motivoCancelamento);
     setDataHomologacao(isoParaDataLocal(disputaEmEdicao?.homologadoEm));
     setPrazoAcaoTexto(isoParaDataHoraLocal(disputaEmEdicao?.prazoAcao));
-    setItensAbertos(new Set());
-
     const valores: Record<string, ValoresLote> = {};
     (disputaEmEdicao?.itens ?? []).forEach((linha) => {
       const chave = linha.itemId ?? linha.grupoId;
@@ -1080,6 +1103,8 @@ export function DisputaFormModal({
       };
     });
     setValoresPorUnidade(valores);
+    // Grupos lançados "por itens" reabrem com a lista de preços visível.
+    setItensAbertos(new Set(Object.entries(valores).filter(([, v]) => v.modoPreco === 'itens').map(([chave]) => chave)));
   }, [isOpen, disputaEmEdicao, licitacaoId]);
 
   // 09/11/2026: "Data/hora da sessão" já vem preenchida com a data da licitação
