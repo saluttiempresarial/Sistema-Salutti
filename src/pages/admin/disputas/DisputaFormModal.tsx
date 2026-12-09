@@ -130,7 +130,7 @@ function formatarPercentual(valor: number | null, comSinal: boolean): string {
 }
 
 // Especificação de item cheia demais para mostrar de cara ("ver mais/ver menos").
-const LIMITE_DESCRICAO_CURTA = 150;
+const LIMITE_DESCRICAO_CURTA = 100;
 
 // ---------------------------------------------------------------------------
 // Estilos (layout "Tela Disputa – Resultado", mantidos)
@@ -437,7 +437,10 @@ function DescricaoComVerMais({
 }) {
   return (
     <>
-      <span className={expandida ? 'block' : 'line-clamp-2'}>{texto}</span>
+      {/* Recolhida: uma linha só (reticências); passando o mouse, o texto completo aparece. */}
+      <span className={expandida ? 'block' : 'block truncate'} title={expandida ? undefined : texto}>
+        {texto}
+      </span>
       {texto.length > LIMITE_DESCRICAO_CURTA && (
         <button
           type="button"
