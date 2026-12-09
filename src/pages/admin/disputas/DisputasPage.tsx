@@ -44,6 +44,7 @@ import {
   ACAO_PENDENTE_LABEL,
   calcularSeloResultado,
   classeDoResultadoLote,
+  rotuloMotivoDisputa,
   situacaoDaDisputa,
   situacaoSemAcaoPendente,
 } from '../../../types/disputa';
@@ -573,7 +574,7 @@ export function DisputasPage() {
                   disputa.participou === false
                     ? disputa.motivoNaoParticipacao === 'outro' && disputa.motivoNaoParticipacaoOutro
                       ? disputa.motivoNaoParticipacaoOutro
-                      : rotuloDoMotivo(disputa.motivoNaoParticipacao)
+                      : rotuloMotivoDisputa(disputa.motivoNaoParticipacao) || rotuloDoMotivo(disputa.motivoNaoParticipacao)
                     : null;
                 const dataSessao = disputa.dataSessaoRealizada ?? licitacao?.dataLicitacao;
                 return (

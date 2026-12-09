@@ -68,8 +68,9 @@ import {
   calcularSeloResultado,
   classeDoResultadoLote,
   ehVitoriaPorConvocacao,
+  MOTIVOS_NAO_PARTICIPACAO_DISPUTA,
 } from '../../../types/disputa';
-import { MOTIVOS_ESCOLHIDOS_CLIENTE } from '../../../types/motivoNaoParticipacao';
+import { rotuloDoMotivo } from '../../../types/motivoNaoParticipacao';
 import { Licitacao, ItemLicitacao, ComponenteItem } from '../../../types/licitacao';
 import { CampoDataHora } from '../../../components/CampoDataHora';
 import { licitacaoService } from '../../../services/licitacaoService';
@@ -130,7 +131,6 @@ function formatarPercentual(valor: number | null, comSinal: boolean): string {
 }
 
 // Especificação de item cheia demais para mostrar de cara ("ver mais/ver menos").
-const LIMITE_DESCRICAO_CURTA = 100;
 
 // ---------------------------------------------------------------------------
 // Estilos (layout "Tela Disputa – Resultado", mantidos)
@@ -422,51 +422,14 @@ interface CartaoLoteProps {
   onChangePrecoUnitario: (itemId: string, texto: string) => void;
   itensAbertos: boolean;
   onAlternarItens: () => void;
-  descricoesExpandidas: Set<string>;
-  onAlternarDescricao: (itemId: string) => void;
 }
 
-function DescricaoComVerMais({
-  texto,
-  expandida,
-  onAlternar,
-}: {
-  texto: string;
-  expandida: boolean;
-  onAlternar: () => void;
-}) {
+// Descrição do item em uma linha só (reticências); passando o mouse, o texto completo aparece.
+function DescricaoUmaLinha({ texto }: { texto: string }) {
   return (
-    <>
-      {/* Recolhida: uma linha só (reticências); passando o mouse, o texto completo aparece. */}
-      <span className={expandida ? 'block' : 'block truncate'} title={expandida ? undefined : texto}>
-        {texto}
-      </span>
-      {texto.length > LIMITE_DESCRICAO_CURTA && (
-        <button
-          type="button"
-          onClick={onAlternar}
-          className="mt-0.5 text-xs font-semibold text-forest-deep hover:underline"
-        >
-          {expandida ? 'ver menos' : 'ver mais'}
-        </button>
-      )}
-    </>
-  );
-}
-
-// Marca e modelo informados pelo cliente na Proposta: em destaque, separados da descrição.
-function MarcaModelo({ marca, modelo }: { marca?: string; modelo?: string }) {
-  const chip = (rotulo: string, valor?: string) => (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-forest/25 bg-forest-mist px-3 py-1 text-sm">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{rotulo}</span>
-      <span className={valor ? 'font-bold text-forest-deep' : 'text-ink-soft'}>{valor || '—'}</span>
+    <span className="block truncate" title={texto}>
+      {texto}
     </span>
-  );
-  return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-      {chip('Marca', marca)}
-      {chip('Modelo', modelo)}
-    </div>
   );
 }
 
@@ -530,8 +493,6 @@ function CartaoLote({
   onChangePrecoUnitario,
   itensAbertos,
   onAlternarItens,
-  descricoesExpandidas,
-  onAlternarDescricao,
 }: CartaoLoteProps) {
   const ehItem = unidade.tipo === 'item';
   const itemUnico = ehItem ? unidade.itens[0] : undefined;
@@ -609,15 +570,8 @@ function CartaoLote({
           </div>
           {ehItem && itemUnico && (
             <div className="mt-1 text-[13px] text-ink">
-              <DescricaoComVerMais
-                texto={itemUnico.item.descricao}
-                expandida={descricoesExpandidas.has(itemUnico.item.id)}
-                onAlternar={() => onAlternarDescricao(itemUnico.item.id)}
-              />
+              <DescricaoUmaLinha texto={itemUnico.item.descricao} />
             </div>
-          )}
-          {ehItem && itemUnico && !(itemUnico.item.componentes && itemUnico.item.componentes.length > 0) && (
-            <MarcaModelo marca={itemUnico.item.propostaCliente?.marca} modelo={itemUnico.item.propostaCliente?.modelo} />
           )}
           {ehItem && itemUnico?.item.componentes && itemUnico.item.componentes.length > 0 && (
             <ComponentesDaCesta componentes={itemUnico.item.componentes} />
@@ -917,12 +871,7 @@ function CartaoLote({
                         Item {item.numero}
                         <span className="ml-1 font-normal text-ink-soft">· Qtd. {formatarNumero(item.quantidade)}</span>
                       </strong>
-                      <DescricaoComVerMais
-                        texto={item.descricao}
-                        expandida={descricoesExpandidas.has(item.id)}
-                        onAlternar={() => onAlternarDescricao(item.id)}
-                      />
-                      <MarcaModelo marca={item.propostaCliente?.marca} modelo={item.propostaCliente?.modelo} />
+                      <DescricaoUmaLinha texto={item.descricao} />
                     </div>
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
                       <div className="flex flex-col gap-1 rounded-md border border-ink-soft/15 bg-paper px-3 py-2">
@@ -1014,7 +963,6 @@ export function DisputaFormModal({
   // Bloco 2 — valores por unidade (chave = itemId ou grupoId)
   const [valoresPorUnidade, setValoresPorUnidade] = useState<Record<string, ValoresLote>>({});
   const [itensAbertos, setItensAbertos] = useState<Set<string>>(new Set());
-  const [descricoesExpandidas, setDescricoesExpandidas] = useState<Set<string>>(new Set());
 
   // Bloco 4 — andamento
   const [situacao, setSituacao] = useState<SituacaoProcesso>('em_analise');
@@ -1154,9 +1102,8 @@ export function DisputaFormModal({
     });
   }
 
-  function alternar(conjunto: 'itens' | 'descricao', id: string) {
-    const setter = conjunto === 'itens' ? setItensAbertos : setDescricoesExpandidas;
-    setter((atual) => {
+  function alternar(id: string) {
+    setItensAbertos((atual) => {
       const novo = new Set(atual);
       if (novo.has(id)) novo.delete(id);
       else novo.add(id);
@@ -1423,7 +1370,6 @@ export function DisputaFormModal({
                 {SELO_RESULTADO_LABEL[seloCalculado].toUpperCase()}
               </span>
             )}
-            <span className="text-xs text-ink-soft">selo calculado pelo sistema</span>
           </div>
         )}
 
@@ -1443,12 +1389,16 @@ export function DisputaFormModal({
                 {[
                   { valor: true, rotulo: 'Sim' },
                   { valor: false, rotulo: 'Não' },
-                ].map((opcao) => (
+                ]
+                  // Com "Sim" marcado, só ele aparece (clicar de novo desfaz e o "Não" volta).
+                  .filter((opcao) => participou !== true || opcao.valor === true)
+                  .map((opcao) => (
                   <button
                     key={opcao.rotulo}
                     type="button"
                     aria-pressed={participou === opcao.valor}
-                    onClick={() => setParticipou(opcao.valor)}
+                    title={participou === true ? 'Clique para desfazer' : undefined}
+                    onClick={() => setParticipou(participou === true && opcao.valor ? null : opcao.valor)}
                     className={`${CLASSE_BOTAO_BASE} min-w-24 ${
                       participou === opcao.valor
                         ? opcao.valor
@@ -1463,6 +1413,7 @@ export function DisputaFormModal({
               </div>
             </div>
 
+            {participou !== true && (
             <label className="flex flex-col gap-1.5">
               <span className={CLASSE_ROTULO}>Motivo (só se "Não", opcional)</span>
               <select
@@ -1473,15 +1424,22 @@ export function DisputaFormModal({
                 className={CLASSE_CAMPO}
               >
                 <option value="">
-                  {participou === false ? 'Selecione (opcional)' : MOTIVOS_ESCOLHIDOS_CLIENTE.map((m) => m.rotulo).join(' · ')}
+                  {participou === false ? 'Selecione (opcional)' : MOTIVOS_NAO_PARTICIPACAO_DISPUTA.map((m) => m.rotulo).join(' · ')}
                 </option>
-                {MOTIVOS_ESCOLHIDOS_CLIENTE.map((motivo) => (
+                {MOTIVOS_NAO_PARTICIPACAO_DISPUTA.map((motivo) => (
                   <option key={motivo.chave} value={motivo.chave}>
                     {motivo.rotulo}
                   </option>
                 ))}
+                {/* Motivo antigo já gravado (lista anterior): continua aparecendo ao reabrir. */}
+                {participou === false &&
+                  motivoNaoParticipacao &&
+                  !MOTIVOS_NAO_PARTICIPACAO_DISPUTA.some((m) => m.chave === motivoNaoParticipacao) && (
+                    <option value={motivoNaoParticipacao}>{rotuloDoMotivo(motivoNaoParticipacao)}</option>
+                  )}
               </select>
             </label>
+            )}
 
             <div className="flex flex-col gap-1.5">
               <span className={CLASSE_ROTULO}>Data/hora da sessão</span>
@@ -1495,7 +1453,7 @@ export function DisputaFormModal({
             </div>
             {participou === false && motivoNaoParticipacao === 'outro' && (
               <label className="flex flex-col gap-1.5">
-                <span className={CLASSE_ROTULO}>Explique o motivo (opcional)</span>
+                <span className={CLASSE_ROTULO}>Observação (opcional)</span>
                 <input
                   type="text"
                   value={motivoNaoParticipacaoOutro}
@@ -1546,9 +1504,7 @@ export function DisputaFormModal({
                     onChange={(campo, valor) => atualizarValor(unidade.chave, campo, valor)}
                     onChangePrecoUnitario={(itemId, texto) => atualizarPrecoUnitario(unidade.chave, itemId, texto)}
                     itensAbertos={itensAbertos.has(unidade.chave)}
-                    onAlternarItens={() => alternar('itens', unidade.chave)}
-                    descricoesExpandidas={descricoesExpandidas}
-                    onAlternarDescricao={(itemId) => alternar('descricao', itemId)}
+                    onAlternarItens={() => alternar(unidade.chave)}
                   />
                 ))}
               </div>

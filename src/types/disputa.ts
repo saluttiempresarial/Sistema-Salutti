@@ -302,13 +302,6 @@ export const SITUACAO_DISPUTA_LABEL: Record<SituacaoDisputa, string> = {
   definitiva: 'Definitiva',
 };
 
-/** Componente de uma cesta básica/kit, com a marca e o modelo ofertados. */
-export interface ComposicaoItemDisputa {
-  descricao: string;
-  marca: string;
-  modelo: string;
-}
-
 /** Um item avulso é preenchido com `itemId`; um grupo inteiro é preenchido
  *  com `grupoId`. Nunca os dois ao mesmo tempo — ver constraint no banco
  *  (disputa_itens_item_xor_grupo, migração 021). */
@@ -337,8 +330,6 @@ export interface DisputaResultadoLinha {
   /** Preço final unitário opcional por item, nas disputas por lote/grupo
    *  (migração 070): { [id do item]: valor unitário }. */
   precosUnitariosItens?: Record<string, number>;
-  /** Marca e modelo de cada componente de cesta básica/kit (migração 072). */
-  composicaoItens?: ComposicaoItemDisputa[];
 }
 
 export type DisputaResultadoLinhaFormData = Omit<DisputaResultadoLinha, 'id' | 'disputaId'>;
@@ -466,4 +457,18 @@ export function calcularSeloResultado(
  *  igual ou maior que 2º. Não é mais um campo digitado. */
 export function ehVitoriaPorConvocacao(linha: Pick<DisputaResultadoLinha, 'resultadoItem' | 'posicao'>): boolean {
   return classeDoResultadoLote(linha.resultadoItem) === 'arrematado' && (linha.posicao ?? 0) >= 2;
+}
+
+/** Motivos de "Participamos? Não" na Disputa (lista própria da Disputa; não é a lista que o
+ *  cliente vê ao recusar). "outro" abre o campo de observação. Migração 075. */
+export const MOTIVOS_NAO_PARTICIPACAO_DISPUTA = [
+  { chave: 'sem_cadastro_portal', rotulo: 'Sem cadastro no portal' },
+  { chave: 'licitacao_nao_cadastrada', rotulo: 'Licitação não cadastrada' },
+  { chave: 'suspensa', rotulo: 'Suspensa' },
+  { chave: 'outro', rotulo: 'Outros' },
+] as const;
+
+/** Rótulo do motivo da Disputa; devolve vazio se a chave não é uma das novas. */
+export function rotuloMotivoDisputa(chave: string | undefined | null): string {
+  return MOTIVOS_NAO_PARTICIPACAO_DISPUTA.find((m) => m.chave === chave)?.rotulo ?? '';
 }
