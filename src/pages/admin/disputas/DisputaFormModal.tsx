@@ -725,7 +725,7 @@ function CartaoLote({
                   ? `soma dos itens preenchidos (${somaItens.preenchidos} de ${unidade.itens.length})${
                       somaItens.preenchidos < somaItens.total ? ' — faltam preços; só os preenchidos entram na soma' : ''
                     }`
-                  : 'preencha o preço de pelo menos um item'
+                  : ''
                 : 'último lance do lote inteiro'}
           </span>
 
