@@ -32,7 +32,8 @@
 // da cesta" (só o lance unitário) ou "Soma dos componentes" (preço unitário de cada
 // componente × quantidade por cesta; o valor ofertado unitário é a soma). Os preços dos
 // componentes são gravados em disputa_itens.precos_unitarios_itens, com a posição do
-// componente na lista ("0", "1", …) como chave — sem migração nova.
+// componente na lista ("0", "1", …) como chave — sem migração nova. Na cesta por
+// componentes, TODOS os componentes precisam de preço para salvar (no grupo, não).
 //
 // REMOVIDO da tela (autorizado): "Adjudicada em" (o dado já gravado é
 // preservado), o seletor "Como a disputa aconteceu", o selo "Resultado
@@ -696,7 +697,7 @@ function CartaoLote({
             {modoItens
               ? `Informe o preço de cada ${ehCesta ? 'componente' : 'item'} ${ehCesta ? 'na tabela abaixo' : 'abaixo'}. O valor ${
                   ehCesta ? 'da cesta' : 'total do grupo'
-                } é a soma dos ${nomePartes} preenchidos.`
+                } é a soma dos ${nomePartes} preenchidos.${ehCesta ? ' Todos os componentes são obrigatórios.' : ''}`
               : ehCesta
                 ? 'Informe só o lance unitário da cesta. Os preços por componente não são preenchidos.'
                 : 'Informe só o lance do grupo inteiro. Os preços por item não são preenchidos.'}
@@ -1251,6 +1252,16 @@ export function DisputaFormModal({
         (porItens && Object.values(v.precosUnitarios).some((t) => t.trim() !== ''));
       if (!algoPreenchido) continue; // lote que o analista ainda não registrou
 
+      // CESTA/KIT lançada por componentes: todos os componentes precisam de preço.
+      if (porItens && unidade.tipo === 'item') {
+        const soma = somaPrecosItens(unidade, v);
+        if (soma && soma.preenchidos < soma.total) {
+          return {
+            itens,
+            erro: `${unidade.rotulo}: informe o preço de todos os componentes da cesta (faltam ${soma.total - soma.preenchidos} de ${soma.total}) ou escolha "Valor total da cesta".`,
+          };
+        }
+      }
       const ofertado = valorOfertadoEfetivo(unidade, v);
       const posicao = v.posicaoTexto ? Number(v.posicaoTexto) : undefined;
       if (ofertado == null) {
