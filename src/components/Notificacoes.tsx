@@ -79,7 +79,7 @@ export function Notificacoes() {
 
           {totalAcoes > 0 && (
             <div>
-              <p className="px-4 pb-1 pt-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+              <p className="border-l-4 border-brass bg-brass-pale px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wide text-[#6B4F12]">
                 Ações da disputa ({totalAcoes})
               </p>
               <ul>
@@ -116,7 +116,7 @@ export function Notificacoes() {
 
           {!carregando && alertas.length > 0 && (
             <div>
-              <p className="px-4 pb-1 pt-3 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+              <p className="border-l-4 border-brass bg-brass-pale px-4 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wide text-[#6B4F12]">
                 Prazos vencidos ou próximos ({alertas.length})
               </p>
               <ul>
