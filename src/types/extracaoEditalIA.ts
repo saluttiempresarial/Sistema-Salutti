@@ -58,6 +58,8 @@ export interface ExtracaoEditalIA {
   modoDisputa: string; // idem
   participacao: ParticipacaoLicitacao;
   capag?: string;
+  // 14/12/2026: vem do JSON de importação (Excel de análise); só o número em km.
+  distanciaMatriz?: string;
   valorTotalLicitacao?: number;
   // 12/11: vêm do JSON de importação (Prompt SALUTTI – Importação); a Edge Function
   // de leitura de PDF ainda não os devolve.

@@ -99,6 +99,7 @@ import {
   bancoEmOutros,
   idsItensComNumeroRepetido,
   normalizarCapag,
+  extrairKm,
   numerosDeGrupoRepetidos,
   OPCOES_CAPAG,
   permissoesDaEstrutura,
@@ -954,6 +955,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
       modoDisputa: extracao.modoDisputa,
       participacao: extracao.participacao,
       capag: normalizarCapag(extracao.capag) || atual.capag,
+      distanciaMatriz: extrairKm(extracao.distanciaMatriz) || atual.distanciaMatriz,
       valorTotalLicitacao: extracao.valorTotalLicitacao ?? atual.valorTotalLicitacao,
 
       habilitacao: {

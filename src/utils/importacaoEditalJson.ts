@@ -11,7 +11,7 @@
 // com id desconhecido são descartados (com aviso).
 
 import { unidadeDaLista } from '@/utils/unidadesMedida'
-import { BANCOS_RECEBIMENTO } from '@/utils/licitacaoCampos'
+import { BANCOS_RECEBIMENTO, extrairKm } from '@/utils/licitacaoCampos'
 import type { ExtracaoEditalIA, ItemChecklistExtraidoIA } from '@/types/extracaoEditalIA'
 import {
   listasDeExigencias,
@@ -149,6 +149,7 @@ const ROTULOS_CAMPOS: Record<string, string> = {
   modoDisputa: 'Modo de disputa',
   participacao: 'Participação',
   capag: 'CAPAG',
+  distanciaMatriz: 'Distância da matriz (km)',
   valorTotalLicitacao: 'Valor total da licitação',
   itens: 'Itens',
   grupos: 'Grupos / lotes',
@@ -285,6 +286,11 @@ export function lerImportacaoEditalJson(bruto: string): ResultadoImportacaoJson 
   const capagBruta = texto(dado.capag).toUpperCase()
   const capag = ['A', 'B', 'C', 'N/D'].includes(capagBruta) ? capagBruta : undefined
 
+  // Distância da matriz (14/12/2026): aceita número (40) ou texto ("40 km"); fica só o número em km.
+  const distanciaBruta = typeof dado.distanciaMatriz === 'number' ? String(dado.distanciaMatriz) : texto(dado.distanciaMatriz)
+  const distanciaMatriz = extrairKm(distanciaBruta)
+  if (distanciaBruta && !distanciaMatriz) avisos.push('Distância da matriz sem número em km: preencha à mão.')
+
   // --- Condições comerciais ---
   const cc = ehObjeto(dado.condicoesComerciais) ? dado.condicoesComerciais : {}
   const formaPagamento = lista(cc.formaPagamento, FORMAS_PAGAMENTO, 'Forma de pagamento') ?? 'credito_conta'
@@ -405,6 +411,7 @@ export function lerImportacaoEditalJson(bruto: string): ResultadoImportacaoJson 
     modoDisputa: modoDisputa ?? '',
     participacao: (participacao ?? '') as ParticipacaoLicitacao,
     capag,
+    distanciaMatriz: distanciaMatriz || undefined,
     valorTotalLicitacao: valorTotal,
     orgaoCnpj: cnpj.length === 14 ? cnpj : undefined,
     orgaoUasg: uasg || undefined,
