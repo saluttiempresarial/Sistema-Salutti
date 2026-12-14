@@ -1452,16 +1452,16 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
           )}
 
           {camposComBaixaConfianca.length > 0 && (
-            <div className="mb-4 rounded-lg border border-brass/40 bg-brass-pale px-3 py-2">
+            <div className="mb-4 rounded-lg border border-red-400 bg-red-50 px-4 py-3">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-body text-xs text-brass">
-                  <span className="font-semibold">Confira com atenção</span> — a IA teve baixa certeza
+                <p className="font-body text-sm font-medium text-red-700">
+                  <span className="font-bold">Confira com atenção</span> — a IA teve baixa certeza
                   nestes campos ao ler o edital: {camposComBaixaConfianca.join(', ')}.
                 </p>
                 <button
                   type="button"
                   onClick={() => setCamposComBaixaConfianca([])}
-                  className="whitespace-nowrap font-body text-xs font-semibold text-brass underline hover:no-underline"
+                  className="whitespace-nowrap font-body text-sm font-bold text-red-700 underline hover:no-underline"
                 >
                   Já conferi
                 </button>
@@ -1542,14 +1542,14 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
           )}
 
           {rascunhoRestaurado && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-brass-pale px-3 py-2">
-              <p className="font-body text-xs text-brass">
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-400 bg-red-50 px-4 py-3">
+              <p className="font-body text-sm font-medium text-red-700">
                 Rascunho restaurado do preenchimento anterior, salvo automaticamente neste navegador.
               </p>
               <button
                 type="button"
                 onClick={descartarRascunho}
-                className="whitespace-nowrap font-body text-xs font-semibold text-brass underline hover:no-underline"
+                className="whitespace-nowrap font-body text-sm font-bold text-red-700 underline hover:no-underline"
               >
                 Descartar e começar do zero
               </button>
@@ -1559,7 +1559,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
           <div className="mt-5 min-h-[320px]">
         {/* Aba 1 — Informações Gerais */}
         {abaAtiva === 'gerais' && (
-          <div className="space-y-4">
+          <div className="space-y-4 destacar-faltantes">
             <SecaoFormulario titulo="Datas e prazos">
               <TextField
                 label="Data e horário da licitação *"
@@ -2166,7 +2166,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
 
         {/* Aba 4 — Condições Comerciais */}
         {abaAtiva === 'comerciais' && (
-          <div className="space-y-5">
+          <div className="space-y-5 destacar-faltantes">
             <div className="rounded-xl border border-ink-soft/15 p-4">
               <p className="mb-3 font-mono text-xs uppercase tracking-wide text-ink-soft">Intervalo de lances</p>
               <div className="flex flex-wrap items-end gap-3">
@@ -2285,6 +2285,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
               />
               <SelectField
                 label="Recebimento em qual banco"
+                required
                 value={
                   form.condicoesComerciais.recebimentoBanco === BANCO_NAO_EXIGIDO
                     ? BANCO_NAO_EXIGIDO
@@ -2297,13 +2298,13 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                 options={[
                   ...BANCOS_RECEBIMENTO.map((banco) => ({ value: banco, label: banco })),
                   { value: BANCO_NAO_EXIGIDO, label: 'Não exigido' },
-                  { value: BANCO_OUTROS, label: 'Outros (especificar)' },
+                  { value: BANCO_OUTROS, label: 'Outros' },
                 ]}
               />
               {form.condicoesComerciais.recebimentoBanco !== BANCO_NAO_EXIGIDO &&
                 bancoEmOutros(form.condicoesComerciais.recebimentoBanco) && (
                 <TextField
-                  label="Nome do banco (obrigatório)"
+                  label="Nome do banco (opcional)"
                   value={form.condicoesComerciais.recebimentoBanco === BANCO_OUTROS ? '' : form.condicoesComerciais.recebimentoBanco}
                   onChange={(e) => atualizarCondicoes('recebimentoBanco', e.target.value.trim() === '' ? BANCO_OUTROS : e.target.value)}
                   placeholder="Digite o nome do banco"
@@ -2311,6 +2312,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
               )}
               <TextField
                 label="Prazo de pagamento (dias)"
+                required
                 type="number"
                 min={0}
                 value={form.condicoesComerciais.prazoPagamentoDias ?? ''}
@@ -2325,6 +2327,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
               />
               <TextField
                 label={rotulos.prazo}
+                required
                 type="number"
                 min={0}
                 maxLength={2}
@@ -2343,6 +2346,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
               />
               <TextField
                 label="Validade da proposta (dias)"
+                required
                 type="number"
                 min={0}
                 maxLength={3}
@@ -2363,6 +2367,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
 
             <TextAreaField
               label={rotulos.local}
+              required
               value={form.condicoesComerciais.localEntrega}
               onChange={(e) => atualizarCondicoes('localEntrega', e.target.value)}
               rows={2}
@@ -2428,12 +2433,14 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                 <div className="grid grid-cols-2 gap-4">
                   <TextField
                     label="Prazo de execução / vigência do contrato"
+                    required
                     value={form.condicoesComerciais.prazoVigencia ?? ''}
                     onChange={(e) => atualizarCondicoes('prazoVigencia', e.target.value)}
                     placeholder="Ex.: 12 meses"
                   />
                   <TextField
                     label="Reajuste / repactuação (índice e data-base)"
+                    required
                     value={form.condicoesComerciais.reajusteRepactuacao ?? ''}
                     onChange={(e) => atualizarCondicoes('reajusteRepactuacao', e.target.value)}
                     placeholder="Ex.: IPCA, após 12 meses"
@@ -2441,6 +2448,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                   <div>
                     <SelectField
                       label="Subcontratação permitida? (art. 122)"
+                      required
                       value={form.condicoesComerciais.subcontratacao ?? ''}
                       onChange={(e) =>
                         atualizarCondicoes('subcontratacao', (e.target.value || undefined) as SubcontratacaoServico | undefined)
@@ -2456,6 +2464,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                   </div>
                   <SelectField
                     label="Exige planilha de custos e formação de preços?"
+                    required
                     value={form.condicoesComerciais.exigePlanilhaCustos ?? ''}
                     onChange={(e) =>
                       atualizarCondicoes('exigePlanilhaCustos', (e.target.value || undefined) as 'sim' | 'nao' | undefined)

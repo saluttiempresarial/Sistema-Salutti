@@ -119,8 +119,8 @@ export function numerosDeGrupoRepetidos(grupos: GrupoItens[]): string[] {
  *  lances e garantias continuam opcionais (nem todo edital tem). */
 export function condicoesComerciaisFaltando(cond: CondicoesComerciais, ehServico: boolean): string[] {
   const faltando: string[] = []
+  // "Outros" vale como resposta (14/12/2026): o nome do banco é opcional.
   if (!cond.recebimentoBanco) faltando.push('Recebimento em qual banco')
-  else if (cond.recebimentoBanco === BANCO_OUTROS) faltando.push('Nome do banco (Outros)')
   if (cond.prazoPagamentoDias == null) faltando.push('Prazo de pagamento')
   if (cond.prazoEntregaDias == null) faltando.push(ehServico ? 'Prazo para início da execução' : 'Prazo de entrega')
   if (cond.validadePropostaDias == null) faltando.push('Validade da proposta')

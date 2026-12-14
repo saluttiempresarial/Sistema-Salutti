@@ -32,3 +32,15 @@
     @apply bg-paper text-ink;
   }
 }
+
+/* Formulário de licitação (14/12/2026): campo obrigatório ainda em branco fica
+   em vermelho, com o nome do campo também em vermelho, para o admin e os
+   analistas verem o que falta e onde. Vale só dentro de .destacar-faltantes;
+   some sozinho quando o campo é preenchido. */
+.destacar-faltantes :is(input, select, textarea):required:invalid {
+  border-color: #ef4444;
+  background-color: #fef2f2;
+}
+.destacar-faltantes div:has(> :is(input, select, textarea):required:invalid) > label {
+  color: #dc2626;
+}
