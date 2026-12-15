@@ -527,7 +527,7 @@ export function LicitacoesPage() {
           {DECISAO_CLIENTE_LABEL[licitacao.decisaoCliente]}
         </span>
         <span
-          className={`whitespace-nowrap text-[11px] ${
+          className={`whitespace-nowrap text-sm font-medium ${
             semRetorno && passou ? 'font-semibold text-red-600' : 'text-ink-soft'
           }`}
           title="Data limite de retorno do cliente no sistema"
