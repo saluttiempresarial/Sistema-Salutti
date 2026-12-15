@@ -401,6 +401,9 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
   // Liberação do prazo do Cliente: 'AAAA-MM-DDTHH:mm' (hora local) ou ''.
   const [liberarPrazoTexto, setLiberarPrazoTexto] = useState('');
   const [mostrarLiberarPrazo, setMostrarLiberarPrazo] = useState(false);
+  // 15/12/2026: o aviso "nunca altere a data da licitação" só aparece quando a pessoa clica
+  // no campo da data (e a licitação já está cadastrada).
+  const [avisoDataAberto, setAvisoDataAberto] = useState(false);
   const [removerLiberacaoPrazo, setRemoverLiberacaoPrazo] = useState(false);
   const [clientes, setClientes] = useState<Array<{ value: string; label: string; porte: PorteEmpresa }>>([]);
   const [rascunhoRestaurado, setRascunhoRestaurado] = useState(false);
@@ -608,6 +611,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
           : undefined;
       setLiberarPrazoTexto(paraInputDatetimeLocal(liberadaAte));
       setMostrarLiberarPrazo(!!liberadaAte);
+      setAvisoDataAberto(false);
     }
 
     if (licitacaoEmEdicao) {
@@ -1567,6 +1571,8 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                 label="Data e horário da licitação *"
                 required
                 type="datetime-local"
+                onFocus={() => setAvisoDataAberto(true)}
+                onClick={() => setAvisoDataAberto(true)}
                 value={paraInputDatetimeLocal(form.dataLicitacao)}
                 onChange={(e) =>
                   atualizarCampo(
@@ -1583,15 +1589,17 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                   atualizarCampo('dataHabilitacao', e.target.value ? new Date(e.target.value).toISOString() : undefined)
                 }
               />
-              {/* 15/12/2026, a pedido do Márcio: aviso fixo — a data da licitação alimenta a Disputa. */}
-              <div
-                role="note"
-                className="col-span-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 font-body text-sm text-red-700"
-              >
-                <strong>NUNCA altere a "Data e horário da licitação" depois de cadastrada.</strong> Essa data é usada
-                na parte de Disputa. Passou o limite de retorno do cliente? Use sempre a opção{' '}
-                <strong>"Liberar prazo para este cliente"</strong>, logo abaixo.
-              </div>
+              {/* 15/12/2026, a pedido do Márcio: aviso só ao clicar no campo — a data da licitação alimenta a Disputa. */}
+              {avisoDataAberto && licitacaoEmEdicao && (
+                <div
+                  role="note"
+                  className="col-span-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 font-body text-sm text-red-700"
+                >
+                  <strong>NUNCA altere a "Data e horário da licitação" depois de cadastrada.</strong> Essa data é
+                  usada na parte de Disputa. Passou o limite de retorno do cliente? Use sempre a opção{' '}
+                  <strong>"Liberar prazo para este cliente"</strong>, logo abaixo.
+                </div>
+              )}
               {prazoInterno && (
                 <div
                   className={`col-span-2 rounded-lg border px-4 py-3 font-body text-sm ${
@@ -1624,16 +1632,16 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                         Liberar prazo para este cliente
                       </button>
                       <span className="text-ink-soft">
-                        O cliente trava no limite automático acima. Precisa de mais tempo para este cliente?{' '}
-                        <strong className="text-red-700">
-                          Depois que o limite passar, use SEMPRE esta opção e nunca altere a data da licitação
-                          (ela é usada na Disputa).
-                        </strong>
+                        O cliente trava no limite automático acima. Precisa de mais tempo para este cliente?
                       </span>
                     </div>
                   ) : (
                     <div className="space-y-2">
                       <p className="font-semibold text-ink">Liberar prazo para este cliente</p>
+                      <p className="rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-sm font-medium text-red-700">
+                        Depois que o limite passar, use SEMPRE esta opção e nunca altere a data da licitação (ela é
+                        usada na Disputa).
+                      </p>
                       {licitacaoEmEdicao?.decisaoCliente === 'recusar' && (
                         <p className="rounded-md bg-brass-pale/50 px-2.5 py-1.5 text-xs text-brass">
                           Este cliente <strong>recusou</strong> a licitação. Ao salvar com a liberação, a decisão é
