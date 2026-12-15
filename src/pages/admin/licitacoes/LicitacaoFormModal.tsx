@@ -1631,9 +1631,6 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                       >
                         Liberar prazo para este cliente
                       </button>
-                      <span className="text-ink-soft">
-                        O cliente trava no limite automático acima. Precisa de mais tempo para este cliente?
-                      </span>
                     </div>
                   ) : (
                     <div className="space-y-2">
