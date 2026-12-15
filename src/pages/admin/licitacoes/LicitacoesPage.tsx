@@ -11,7 +11,7 @@
 // entende endereços vindos do painel inicial: ?busca=termo (já filtra),
 // ?nova=1 (abre o cadastro) e ?editar=ID (abre a edição daquela licitação).
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../../context/AuthContext';
@@ -38,7 +38,8 @@ import { clienteService } from '../../../services/clienteService';
 import { limparCacheLicitacoesInternas } from '../../../hooks/useLicitacoesInternas';
 import { formatarDataCurta, formatarHora } from '../../../utils/eventosPainel';
 import { IconeBusca, IconeLapis, IconeLixeira, IconeOlho } from '../../../components/icones';
-import { formatarDataHora, formatarMoeda, classificarUrgenciaPrazo } from '../../../utils/prazoUtils';
+import { formatarDataHora, formatarMoeda, classificarUrgenciaPrazo, calcularPrazoInterno } from '../../../utils/prazoUtils';
+import { limiteAbsolutoProposta } from '../../../utils/licitacaoCalculos';
 
 const STATUS_TONE: Record<StatusLicitacao, StatusTone> = {
   pendente: 'neutral',
@@ -63,6 +64,13 @@ export function LicitacoesPage() {
   const buscaDaUrl = searchParams.get('busca');
   const [busca, setBusca] = useState(buscaDaUrl ?? '');
   const [statusFiltro, setStatusFiltro] = useState('');
+  // 15/12/2026: filtro por cliente (carteira do analista). Também aceita ?cliente=ID
+  // no endereço, para abrir a lista já filtrada a partir de outras telas.
+  const clienteDaUrl = searchParams.get('cliente');
+  const [clienteFiltro, setClienteFiltro] = useState(clienteDaUrl ?? '');
+  // 15/12/2026: filtro "Sem retorno do cliente" — liberadas, aguardando decisão, com o
+  // prazo de retorno vencido e a sessão ainda por acontecer (para o analista cobrar).
+  const [semRetornoFiltro, setSemRetornoFiltro] = useState(false);
   const [carregando, setCarregando] = useState(true);
 
   const [modalAberto, setModalAberto] = useState(false);
@@ -91,13 +99,41 @@ export function LicitacoesPage() {
   const carregar = useCallback(async () => {
     if (carregandoPermissoes) return;
     setCarregando(true);
-    const resultado = await licitacaoService.listar({
-      busca,
-      status: statusFiltro,
-      page,
-      pageSize: PAGE_SIZE,
-      ...restricaoDados,
-    });
+    let resultado;
+    if (semRetornoFiltro) {
+      // O prazo depende da regra de dias úteis (calculada na tela), então busca todas as
+      // que aguardam decisão, filtra aqui e pagina em memória.
+      const todas = await licitacaoService.listar({
+        busca,
+        status: statusFiltro,
+        clienteId: clienteFiltro || undefined,
+        aguardandoDecisao: true,
+        page: 1,
+        pageSize: 1000,
+        ...restricaoDados,
+      });
+      const agora = Date.now();
+      const semRetorno = todas.itens.filter((l) => {
+        const ref = l.dataEfetivaLicitacao || l.dataLicitacao;
+        return new Date(ref).getTime() > agora && classificarUrgenciaPrazo(ref) === 'vencido';
+      });
+      const inicio = (page - 1) * PAGE_SIZE;
+      resultado = {
+        itens: semRetorno.slice(inicio, inicio + PAGE_SIZE),
+        total: semRetorno.length,
+        page,
+        pageSize: PAGE_SIZE,
+      };
+    } else {
+      resultado = await licitacaoService.listar({
+        busca,
+        status: statusFiltro,
+        clienteId: clienteFiltro || undefined,
+        page,
+        pageSize: PAGE_SIZE,
+        ...restricaoDados,
+      });
+    }
     setItens(resultado.itens);
     setTotal(resultado.total);
     setCarregando(false);
@@ -113,7 +149,7 @@ export function LicitacoesPage() {
     } catch {
       setPendencias({});
     }
-  }, [busca, statusFiltro, page, carregandoPermissoes, restricaoDados]);
+  }, [busca, statusFiltro, clienteFiltro, semRetornoFiltro, page, carregandoPermissoes, restricaoDados]);
 
   useEffect(() => {
     carregar();
@@ -149,6 +185,30 @@ export function LicitacoesPage() {
       setPage(1);
     }
   }, [buscaDaUrl]);
+
+  // Vindo de outra tela (?cliente=ID): aplica o cliente também quando a tela já estava aberta.
+  useEffect(() => {
+    setClienteFiltro(clienteDaUrl ?? '');
+    setPage(1);
+  }, [clienteDaUrl]);
+
+  // Clientes que a pessoa pode escolher no filtro: o Administrador vê todos; o
+  // Analista vê só a sua carteira (os mesmos clientes da restrição de dados).
+  const opcoesClientes = useMemo(() => {
+    const permitidos = restricaoDados?.clienteIds;
+    return Object.entries(nomesClientes)
+      .filter(([id]) => !permitidos || permitidos.includes(id))
+      .sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  }, [nomesClientes, restricaoDados]);
+
+  function aplicarFiltroCliente(id: string) {
+    setPage(1);
+    setClienteFiltro(id);
+    const novos = new URLSearchParams(searchParams);
+    if (id) novos.set('cliente', id);
+    else novos.delete('cliente');
+    setSearchParams(novos, { replace: true });
+  }
 
   // Vindo do painel inicial: ?nova=1 abre o cadastro e ?editar=ID abre a
   // edição daquela licitação. Só abre para quem pode editar; o parâmetro é
@@ -337,6 +397,7 @@ export function LicitacoesPage() {
       const resultado = await licitacaoService.listar({
         busca,
         status: statusFiltro,
+        clienteId: clienteFiltro || undefined,
         page: 1,
         pageSize: 10000,
         ...restricaoDados,
@@ -438,18 +499,43 @@ export function LicitacoesPage() {
         </div>
       );
     }
+    // 15/12/2026, a pedido do Márcio: mostra até quando o cliente pode retornar,
+    // para o analista/admin saber quem não respondeu e cobrar. O limite é o prazo
+    // interno (regra de Configurações) ou, se houver liberação manual maior, a data
+    // liberada — nunca além da trava absoluta (1 dia útil antes, 18h30).
+    const dataRef = licitacao.dataEfetivaLicitacao || licitacao.dataLicitacao;
+    let limiteRetorno = calcularPrazoInterno(dataRef);
+    if (licitacao.prazoPropostaLiberado && licitacao.prazoPropostaLiberadoAte) {
+      const liberadoAte = new Date(licitacao.prazoPropostaLiberadoAte);
+      if (liberadoAte.getTime() > limiteRetorno.getTime()) limiteRetorno = liberadoAte;
+    }
+    const absoluto = limiteAbsolutoProposta(dataRef);
+    if (limiteRetorno.getTime() > absoluto.getTime()) limiteRetorno = absoluto;
+    const semRetorno = licitacao.decisaoCliente === 'pendente';
+    const passou = limiteRetorno.getTime() < Date.now();
     return (
-      <span
-        className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-body text-xs font-medium ${
-          licitacao.decisaoCliente === 'participar'
-            ? 'bg-forest-mist text-forest-deep'
-            : licitacao.decisaoCliente === 'recusar'
-            ? 'bg-slate-100 text-ink-soft'
-            : 'bg-brass-pale text-brass'
-        }`}
-      >
-        {DECISAO_CLIENTE_LABEL[licitacao.decisaoCliente]}
-      </span>
+      <div className="flex flex-col items-start gap-1">
+        <span
+          className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-body text-xs font-medium ${
+            licitacao.decisaoCliente === 'participar'
+              ? 'bg-forest-mist text-forest-deep'
+              : licitacao.decisaoCliente === 'recusar'
+              ? 'bg-slate-100 text-ink-soft'
+              : 'bg-brass-pale text-brass'
+          }`}
+        >
+          {DECISAO_CLIENTE_LABEL[licitacao.decisaoCliente]}
+        </span>
+        <span
+          className={`whitespace-nowrap text-[11px] ${
+            semRetorno && passou ? 'font-semibold text-red-600' : 'text-ink-soft'
+          }`}
+          title="Data limite de retorno do cliente no sistema"
+        >
+          Retorno até {formatarDataCurta(limiteRetorno)} {formatarHora(limiteRetorno)}
+          {semRetorno && passou && ' · ⚠ sem retorno'}
+        </span>
+      </div>
     );
   }
 
@@ -552,6 +638,21 @@ export function LicitacoesPage() {
             className={`${controleClasse} w-full pl-10`}
           />
         </div>
+        {opcoesClientes.length > 0 && (
+          <select
+            value={clienteFiltro}
+            onChange={(e) => aplicarFiltroCliente(e.target.value)}
+            aria-label="Filtrar por cliente"
+            className={`${controleClasse} sm:w-64`}
+          >
+            <option value="">Todos os clientes</option>
+            {opcoesClientes.map(([id, nome]) => (
+              <option key={id} value={id}>
+                {nome}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           value={statusFiltro}
           onChange={(e) => {
@@ -567,6 +668,18 @@ export function LicitacoesPage() {
               {label}
             </option>
           ))}
+        </select>
+        <select
+          value={semRetornoFiltro ? 'sem_retorno' : ''}
+          onChange={(e) => {
+            setPage(1);
+            setSemRetornoFiltro(e.target.value === 'sem_retorno');
+          }}
+          aria-label="Filtrar por retorno do cliente"
+          className={`${controleClasse} sm:w-64`}
+        >
+          <option value="">Todos os retornos</option>
+          <option value="sem_retorno">Sem retorno do cliente (prazo vencido)</option>
         </select>
       </div>
 

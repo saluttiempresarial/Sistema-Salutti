@@ -34,6 +34,12 @@ export interface FiltroLicitacoes {
   status?: string
   page?: number
   pageSize?: number
+  // 15/12/2026: mostra só as licitações de um cliente (filtro da tela de Licitações).
+  // Soma-se à restrição de permissão abaixo: nunca amplia o que o usuário pode ver.
+  clienteId?: string
+  // 15/12/2026: só licitações já liberadas ao cliente que ainda aguardam a decisão dele
+  // (base do filtro "Sem retorno do cliente"; o corte pelo prazo é feito na tela).
+  aguardandoDecisao?: boolean
   // Permissões granulares (ver src/hooks/usePermissoes.ts): quando informados,
   // restringe às licitações desses clientes OU explicitamente atribuídas.
   clienteIds?: string[]
@@ -455,7 +461,7 @@ function aplicarRestricaoPermissao<T extends { or: (filters: string) => T }>(
 
 export const licitacaoService = {
   async listar(filtro: FiltroLicitacoes = {}): Promise<ResultadoPaginado<Licitacao>> {
-    const { busca = '', status = '', page = 1, pageSize = 10, clienteIds, licitacaoIds } = filtro
+    const { busca = '', status = '', page = 1, pageSize = 10, clienteIds, licitacaoIds, clienteId, aguardandoDecisao } = filtro
     const inicio = (page - 1) * pageSize
     const fim = inicio + pageSize - 1
 
@@ -466,7 +472,11 @@ export const licitacaoService = {
 
     query = aplicarRestricaoPermissao(query, clienteIds, licitacaoIds)
 
+    if (clienteId) query = query.eq('cliente_id', clienteId)
     if (status) query = query.eq('status', status)
+    if (aguardandoDecisao) {
+      query = query.eq('decisao_cliente', 'pendente').not('liberada_ao_cliente_em', 'is', null)
+    }
 
     const termo = busca.trim()
     if (termo) {

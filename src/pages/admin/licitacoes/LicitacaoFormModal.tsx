@@ -1583,6 +1583,15 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                   atualizarCampo('dataHabilitacao', e.target.value ? new Date(e.target.value).toISOString() : undefined)
                 }
               />
+              {/* 15/12/2026, a pedido do Márcio: aviso fixo — a data da licitação alimenta a Disputa. */}
+              <div
+                role="note"
+                className="col-span-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 font-body text-sm text-red-700"
+              >
+                <strong>NUNCA altere a "Data e horário da licitação" depois de cadastrada.</strong> Essa data é usada
+                na parte de Disputa. Passou o limite de retorno do cliente? Use sempre a opção{' '}
+                <strong>"Liberar prazo para este cliente"</strong>, logo abaixo.
+              </div>
               {prazoInterno && (
                 <div
                   className={`col-span-2 rounded-lg border px-4 py-3 font-body text-sm ${
@@ -1606,17 +1615,21 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
               {dataParaPrazo && (
                 <div className="col-span-2 rounded-lg border border-ink-soft/15 bg-paper-2/50 px-4 py-3 font-body text-sm">
                   {!mostrarLiberarPrazo ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-ink-soft">
-                        O cliente trava no limite automático acima. Precisa de mais tempo para este cliente?
-                      </span>
+                    <div className="flex flex-col items-start gap-2">
                       <button
                         type="button"
                         onClick={() => setMostrarLiberarPrazo(true)}
-                        className="font-semibold text-forest-deep hover:underline"
+                        className="rounded-lg border border-forest-deep px-3 py-1.5 font-semibold text-forest-deep hover:bg-forest-mist"
                       >
                         Liberar prazo para este cliente
                       </button>
+                      <span className="text-ink-soft">
+                        O cliente trava no limite automático acima. Precisa de mais tempo para este cliente?{' '}
+                        <strong className="text-red-700">
+                          Depois que o limite passar, use SEMPRE esta opção e nunca altere a data da licitação
+                          (ela é usada na Disputa).
+                        </strong>
+                      </span>
                     </div>
                   ) : (
                     <div className="space-y-2">
