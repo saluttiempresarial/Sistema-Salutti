@@ -442,6 +442,9 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
   const [textoImportacao, setTextoImportacao] = useState('');
   const [erroImportacaoJson, setErroImportacaoJson] = useState<string | null>(null);
   const [avisosImportacao, setAvisosImportacao] = useState<string[]>([]);
+  // 16/12/2026: campos obrigatórios vazios só ficam em vermelho depois de uma importação
+  // (JSON ou leitura do edital), para mostrar o que a importação não conseguiu preencher.
+  const [destacarFaltantes, setDestacarFaltantes] = useState(false);
   // Cadastro para várias empresas (17/11/2026): só em licitação nova. Cada empresa
   // extra marcada recebe uma licitação própria (cópia), com proposta, disputa e
   // resultado independentes.
@@ -612,6 +615,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
       setLiberarPrazoTexto(paraInputDatetimeLocal(liberadaAte));
       setMostrarLiberarPrazo(!!liberadaAte);
       setAvisoDataAberto(false);
+      setDestacarFaltantes(false);
     }
 
     if (licitacaoEmEdicao) {
@@ -894,6 +898,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
   // da IA já nos valores de enum corretos (EstruturaLicitacao/
   // ParticipacaoLicitacao), conforme o prompt da Edge Function.
   function aplicarExtracaoIA(extracao: ExtracaoEditalIA) {
+    setDestacarFaltantes(true);
     const novosGrupos: GrupoItens[] = extracao.grupos.map((g) => ({
       id: gerarIdLocal('grp'),
       numero: g.numero,
@@ -1565,7 +1570,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
           <div className="mt-5 min-h-[320px]">
         {/* Aba 1 — Informações Gerais */}
         {abaAtiva === 'gerais' && (
-          <div className="space-y-4 destacar-faltantes">
+          <div className={`space-y-4 ${destacarFaltantes ? 'destacar-faltantes' : ''}`}>
             <SecaoFormulario titulo="Datas e prazos">
               <TextField
                 label="Data e horário da licitação *"
@@ -2186,7 +2191,7 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
 
         {/* Aba 4 — Condições Comerciais */}
         {abaAtiva === 'comerciais' && (
-          <div className="space-y-5 destacar-faltantes">
+          <div className={`space-y-5 ${destacarFaltantes ? 'destacar-faltantes' : ''}`}>
             <div className="rounded-xl border border-ink-soft/15 p-4">
               <p className="mb-3 font-mono text-xs uppercase tracking-wide text-ink-soft">Intervalo de lances</p>
               <div className="flex flex-wrap items-end gap-3">
