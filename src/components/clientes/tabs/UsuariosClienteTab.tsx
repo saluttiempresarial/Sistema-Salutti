@@ -4,6 +4,7 @@ import { SelectField } from '@/components/SelectField'
 import { Button } from '@/components/Button'
 import { StatusBadge } from '@/components/StatusBadge'
 import { usuarioClienteService } from '@/services/usuarioClienteService'
+import { loginUsuarioService } from '@/services/loginUsuarioService'
 import { isValidEmail } from '@/utils/validators'
 import type { UsuarioCliente, UsuarioClienteFormData } from '@/types/usuarioCliente'
 import { criarUsuarioClienteFormVazio, USUARIO_CLIENTE_PERFIL_LABEL } from '@/types/usuarioCliente'
@@ -39,6 +40,9 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
   const [formData, setFormData] = useState<UsuarioClienteFormData>(criarUsuarioClienteFormVazio())
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
+  // 16/12/2026 (login único para várias empresas): e-mail que já tem login em outra(s)
+  // empresa(s). Enquanto houver confirmação pendente, o Administrador decide se é a mesma pessoa.
+  const [vinculoPendente, setVinculoPendente] = useState<{ empresas: string[] } | null>(null)
 
   async function carregar() {
     if (!clienteId) return
@@ -54,6 +58,7 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
   }, [clienteId])
 
   function abrirNovo() {
+    setVinculoPendente(null)
     setUsuarioEmEdicao(null)
     setFormData(criarUsuarioClienteFormVazio())
     setErro('')
@@ -61,6 +66,7 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
   }
 
   function abrirEdicao(usuario: UsuarioCliente) {
+    setVinculoPendente(null)
     setUsuarioEmEdicao(usuario)
     setFormData({
       nome: usuario.nome,
@@ -77,7 +83,7 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
     setFormAberto(true)
   }
 
-  async function handleSalvar() {
+  async function handleSalvar(confirmouVinculo = false) {
     if (!clienteId) return
     setErro('')
 
@@ -89,10 +95,51 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
       setErro('E-mail inválido.')
       return
     }
-    // Senha temporária: obrigatória ao criar (sem ela não existe login); ao
-    // editar, só é validada se o Administrador preencher algum dos campos.
+    // E-mail repetido só vale dentro da MESMA empresa: a mesma pessoa pode ter cadastro em
+    // empresas diferentes, com um só login (16/12/2026).
+    const duplicado = await usuarioClienteService.emailJaCadastrado(
+      formData.email,
+      usuarioEmEdicao?.id,
+      clienteId
+    )
+    if (duplicado) {
+      setErro('Já existe um usuário com este e-mail nesta empresa.')
+      return
+    }
+
+    // Cadastro novo: confere se o e-mail já tem login em outra empresa. Se tiver, pede a
+    // confirmação do Administrador (pode ser outra pessoa digitando um e-mail parecido) e,
+    // confirmado, liga ao login existente — sem senha nova.
+    let reaproveitarLogin = false
+    if (!usuarioEmEdicao) {
+      setSalvando(true)
+      try {
+        const uso = await loginUsuarioService.verificarEmail(formData.email)
+        if (uso.ehFuncionario) {
+          setErro('Este e-mail pertence a um funcionário da Salutti e não pode ser usado em cadastro de cliente.')
+          return
+        }
+        if (uso.loginDeClienteExiste) {
+          if (!confirmouVinculo) {
+            setVinculoPendente({ empresas: uso.empresas })
+            return
+          }
+          reaproveitarLogin = true
+        }
+      } catch (err) {
+        setErro(err instanceof Error ? err.message : 'Não foi possível verificar o e-mail.')
+        return
+      } finally {
+        setSalvando(false)
+      }
+    }
+    setVinculoPendente(null)
+
+    // Senha temporária: obrigatória ao criar um login NOVO (sem ela não existe login); ao
+    // editar, só é validada se o Administrador preencher algum dos campos. Quando o login já
+    // existe em outra empresa, a senha da pessoa é mantida e nada é pedido aqui.
     const senhaPreenchida = formData.senhaTemporaria !== '' || formData.confirmarSenha !== ''
-    if (!usuarioEmEdicao || senhaPreenchida) {
+    if (!reaproveitarLogin && (!usuarioEmEdicao || senhaPreenchida)) {
       if (!formData.senhaTemporaria) {
         setErro('Informe a senha temporária do usuário.')
         return
@@ -107,21 +154,12 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
       }
     }
 
-    const duplicado = await usuarioClienteService.emailJaCadastrado(
-      formData.email,
-      usuarioEmEdicao?.id
-    )
-    if (duplicado) {
-      setErro('Já existe um usuário com este e-mail.')
-      return
-    }
-
     setSalvando(true)
     try {
       if (usuarioEmEdicao) {
         await usuarioClienteService.update(usuarioEmEdicao.id, formData)
       } else {
-        await usuarioClienteService.create(clienteId, formData)
+        await usuarioClienteService.create(clienteId, formData, { reaproveitarLogin })
       }
       setFormAberto(false)
       await carregar()
@@ -265,6 +303,31 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
             />
           </div>
 
+          {vinculoPendente && (
+            <div
+              role="alert"
+              className="mt-4 rounded-lg border border-brass bg-brass-pale px-4 py-3 font-body text-sm text-[#6B4F12]"
+            >
+              <p className="font-semibold">Este e-mail já tem login no sistema.</p>
+              <p className="mt-1">
+                Empresa(s) onde já é usado: <strong>{vinculoPendente.empresas.join(', ') || 'não identificada'}</strong>.
+              </p>
+              <p className="mt-1">
+                Se for a <strong>mesma pessoa</strong>, ela entrará com o mesmo e-mail e a mesma senha de hoje e
+                poderá escolher entre as empresas. Se for outra pessoa, cancele e use outro e-mail: quem usa
+                este e-mail passaria a ter acesso aos dados desta empresa também.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button type="button" onClick={() => handleSalvar(true)} disabled={salvando}>
+                  Sim, é a mesma pessoa: vincular
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setVinculoPendente(null)} disabled={salvando}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <TextField
               label={usuarioEmEdicao ? 'Nova senha (deixe em branco para manter a atual)' : 'Senha temporária *'}
@@ -291,7 +354,7 @@ export function UsuariosClienteTab({ clienteId }: UsuariosClienteTabProps) {
             <Button type="button" variant="ghost" onClick={() => setFormAberto(false)} disabled={salvando}>
               Cancelar
             </Button>
-            <Button type="button" onClick={handleSalvar} disabled={salvando}>
+            <Button type="button" onClick={() => handleSalvar()} disabled={salvando || vinculoPendente !== null}>
               {salvando ? 'Salvando…' : 'Salvar usuário'}
             </Button>
           </div>

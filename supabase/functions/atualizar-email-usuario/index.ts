@@ -11,6 +11,11 @@
 // Variáveis de ambiente (fornecidas automaticamente pelo runtime do Supabase):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 //
+// 16/12/2026 (login único para várias empresas): para 'usuarios_cliente', o e-mail novo
+// também é gravado em TODOS os cadastros que usam o mesmo login (a mesma pessoa em mais de
+// uma empresa), para o e-mail nunca ficar diferente entre as empresas. Se essa gravação
+// falhar, o e-mail do login é devolvido ao valor anterior.
+//
 // Chamada: POST /functions/v1/atualizar-email-usuario
 //   body: { tabela: 'funcionarios' | 'usuarios_cliente', registroId: string, email: string }
 
@@ -77,6 +82,8 @@ Deno.serve(async (req) => {
   }
 
   // 4) Troca o e-mail no Auth (já confirmado, para a pessoa poder entrar de imediato).
+  const { data: atual } = await admin.auth.admin.getUserById(registro.auth_user_id);
+  const emailAnterior = atual?.user?.email ?? null;
   const { error } = await admin.auth.admin.updateUserById(registro.auth_user_id, { email, email_confirm: true });
   if (error) {
     const jaExiste = /already|registered|exists|duplicate/i.test(error.message);
@@ -84,6 +91,20 @@ Deno.serve(async (req) => {
       { erro: jaExiste ? 'Já existe um login com este e-mail.' : `Não foi possível alterar o login: ${error.message}` },
       400
     );
+  }
+
+  // 5) Mesma pessoa em várias empresas: mantém o e-mail igual em todos os cadastros do login.
+  if (tabela === 'usuarios_cliente') {
+    const { error: erroCadastros } = await admin
+      .from('usuarios_cliente')
+      .update({ email })
+      .eq('auth_user_id', registro.auth_user_id);
+    if (erroCadastros) {
+      if (emailAnterior) {
+        await admin.auth.admin.updateUserById(registro.auth_user_id, { email: emailAnterior, email_confirm: true });
+      }
+      return resposta({ erro: `Não foi possível atualizar o e-mail nos cadastros: ${erroCadastros.message}` }, 500);
+    }
   }
   return resposta({ ok: true });
 });

@@ -30,13 +30,34 @@ async function extrairMensagemDeErro(error: unknown): Promise<string> {
 }
 
 export const loginUsuarioService = {
-  async criar(tabela: 'funcionarios' | 'usuarios_cliente', registroId: string, email: string, senha: string) {
+  /** `opcoes.reaproveitarLogin` (só para `usuarios_cliente`): liga o novo cadastro ao
+   *  login que o e-mail já tem em outra empresa, sem criar outro e sem trocar a senha
+   *  (por isso a senha pode ficar vazia). Ver gerenciar-login-usuario, etapa 3. */
+  async criar(
+    tabela: 'funcionarios' | 'usuarios_cliente',
+    registroId: string,
+    email: string,
+    senha: string,
+    opcoes: { reaproveitarLogin?: boolean } = {}
+  ) {
     const { data, error } = await supabase.functions.invoke('gerenciar-login-usuario', {
-      body: { acao: 'criar', tabela, registroId, email, senha },
+      body: { acao: 'criar', tabela, registroId, email, senha, reaproveitarLogin: opcoes.reaproveitarLogin === true },
     })
     if (error) throw new Error(await extrairMensagemDeErro(error))
     if (data?.erro) throw new Error(data.erro)
-    return data as { ok: true; authUserId: string }
+    return data as { ok: true; authUserId: string; reaproveitado?: boolean }
+  },
+
+  /** 16/12/2026: confere se o e-mail já tem login de cliente (e em quais empresas) ou se
+   *  pertence a um funcionário, para a tela pedir a confirmação do vínculo. Só leitura. */
+  async verificarEmail(email: string) {
+    const { data, error } = await supabase.functions.invoke('gerenciar-login-usuario', {
+      body: { acao: 'verificar_email', email },
+    })
+    if (error) throw new Error(await extrairMensagemDeErro(error))
+    if (data?.erro) throw new Error(data.erro)
+    if (!data?.ok) throw new Error('A função de login não respondeu como esperado. Confira se foi publicada com o código mais recente.')
+    return data as { ok: true; loginDeClienteExiste: boolean; empresas: string[]; ehFuncionario: boolean }
   },
 
   /** 16/12/2026: troca o e-mail de LOGIN (Supabase Auth) pela Edge Function
@@ -48,6 +69,12 @@ export const loginUsuarioService = {
     })
     if (error) throw new Error(await extrairMensagemDeErro(error))
     if (data?.erro) throw new Error(data.erro)
+    // Só vale como sucesso se a função respondeu `ok: true`. Se publicarem uma função
+    // errada (ex.: o código de exemplo do Supabase), nada foi trocado no login — melhor
+    // avisar do que gravar o cadastro com um e-mail que o login não conhece.
+    if (!data?.ok) {
+      throw new Error('A função de troca de e-mail não respondeu como esperado. Confira se ela foi publicada com o código correto.')
+    }
     return data as { ok: true; semLogin?: boolean }
   },
 

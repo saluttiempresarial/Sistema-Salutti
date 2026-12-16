@@ -72,21 +72,34 @@ export const usuarioClienteService = {
     return (data as UsuarioClienteRow[]).map(paraUsuarioCliente)
   },
 
-  async create(clienteId: string, formData: UsuarioClienteFormData): Promise<UsuarioCliente> {
+  /** `opcoes.reaproveitarLogin`: login único para várias empresas (16/12/2026). O e-mail
+   *  já tem login em outra empresa; o novo cadastro é ligado a esse mesmo login, mantendo
+   *  a senha da pessoa (sem senha temporária e sem troca obrigatória). */
+  async create(
+    clienteId: string,
+    formData: UsuarioClienteFormData,
+    opcoes: { reaproveitarLogin?: boolean } = {}
+  ): Promise<UsuarioCliente> {
+    const reaproveitar = opcoes.reaproveitarLogin === true
     const { data, error } = await supabase
       .from('usuarios_cliente')
       // Senha temporária definida pelo Administrador: a pessoa será levada à
       // tela de troca de senha no primeiro acesso (migração 041).
-      .insert({ ...paraColunas(clienteId, formData), forcar_troca_senha: Boolean(formData.senhaTemporaria) })
+      .insert({
+        ...paraColunas(clienteId, formData),
+        forcar_troca_senha: reaproveitar ? false : Boolean(formData.senhaTemporaria),
+      })
       .select()
       .single()
     if (error) throw new Error(error.message)
 
     const row = data as UsuarioClienteRow
 
-    if (formData.senhaTemporaria) {
+    if (formData.senhaTemporaria || reaproveitar) {
       try {
-        await loginUsuarioService.criar('usuarios_cliente', row.id, formData.email, formData.senhaTemporaria)
+        await loginUsuarioService.criar('usuarios_cliente', row.id, formData.email, formData.senhaTemporaria, {
+          reaproveitarLogin: reaproveitar,
+        })
       } catch (erroLogin) {
         // Ver o mesmo comentário em funcionarioService.create — sem isso,
         // uma falha na criação do login deixa um cadastro "órfão" pra
@@ -100,6 +113,20 @@ export const usuarioClienteService = {
   },
 
   async update(id: string, formData: UsuarioClienteFormData): Promise<UsuarioCliente> {
+    // 16/12/2026: se o e-mail mudou, troca primeiro o login real (Supabase Auth). A função
+    // também atualiza o e-mail nos cadastros das outras empresas da mesma pessoa. Se falhar,
+    // nada é gravado aqui e a mensagem de erro aparece.
+    const { data: atual, error: erroAtual } = await supabase
+      .from('usuarios_cliente')
+      .select('email')
+      .eq('id', id)
+      .maybeSingle()
+    if (erroAtual) throw new Error(erroAtual.message)
+    const emailNovo = formData.email.trim().toLowerCase()
+    if (atual && emailNovo && (atual.email ?? '').trim().toLowerCase() !== emailNovo) {
+      await loginUsuarioService.atualizarEmail('usuarios_cliente', id, emailNovo)
+    }
+
     const { data, error } = await supabase
       .from('usuarios_cliente')
       .update({
@@ -137,9 +164,13 @@ export const usuarioClienteService = {
     if (error) throw new Error(error.message)
   },
 
-  async emailJaCadastrado(email: string, ignorarId?: string): Promise<boolean> {
+  /** Com `clienteId`, só considera repetido o e-mail já usado NA MESMA empresa — a mesma
+   *  pessoa pode ter cadastro em empresas diferentes (login único, 16/12/2026). Sem
+   *  `clienteId`, mantém o comportamento antigo (qualquer empresa). */
+  async emailJaCadastrado(email: string, ignorarId?: string, clienteId?: string): Promise<boolean> {
     let query = supabase.from('usuarios_cliente').select('id').eq('email', email.trim().toLowerCase())
     if (ignorarId) query = query.neq('id', ignorarId)
+    if (clienteId) query = query.eq('cliente_id', clienteId)
     const { data, error } = await query
     if (error) throw new Error(error.message)
     return (data?.length ?? 0) > 0
