@@ -231,6 +231,20 @@ export const funcionarioService = {
   },
 
   async update(id: string, formData: FuncionarioFormData, autor: string): Promise<Funcionario> {
+    // 16/12/2026: se o e-mail mudou, troca primeiro o login real (Supabase Auth). Se isso
+    // falhar, nada é gravado e a mensagem de erro aparece — assim o cadastro e o login
+    // nunca ficam com e-mails diferentes.
+    const { data: atual, error: erroAtual } = await supabase
+      .from('funcionarios')
+      .select('email')
+      .eq('id', id)
+      .maybeSingle()
+    if (erroAtual) throw new Error(erroAtual.message)
+    const emailNovo = formData.pessoal.email.trim().toLowerCase()
+    if (atual && emailNovo && (atual.email ?? '').trim().toLowerCase() !== emailNovo) {
+      await loginUsuarioService.atualizarEmail('funcionarios', id, emailNovo)
+    }
+
     const { data, error } = await supabase
       .from('funcionarios')
       .update(comTrocaDeSenhaObrigatoria(formData))

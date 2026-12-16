@@ -40,7 +40,14 @@ export function useFuncionarioForm(
   const [errors, setErrors] = useState<FuncionarioFormErrors>({})
 
   function updatePessoal(patch: Partial<FuncionarioDadosPessoais>) {
-    setFormData((prev) => ({ ...prev, pessoal: { ...prev.pessoal, ...patch } }))
+    // 16/12/2026: "E-mail" (Dados Pessoais) e "E-mail de login" (Acesso) são a mesma coluna
+    // no banco (`email`). Antes, só o primeiro era gravado e o segundo era ignorado ao salvar.
+    // Agora os dois campos andam juntos.
+    setFormData((prev) => ({
+      ...prev,
+      pessoal: { ...prev.pessoal, ...patch },
+      acesso: patch.email !== undefined ? { ...prev.acesso, emailLogin: patch.email } : prev.acesso,
+    }))
   }
 
   function updateCargo(patch: Partial<FuncionarioCargo>) {
@@ -48,7 +55,11 @@ export function useFuncionarioForm(
   }
 
   function updateAcesso(patch: Partial<FuncionarioAcesso>) {
-    setFormData((prev) => ({ ...prev, acesso: { ...prev.acesso, ...patch } }))
+    setFormData((prev) => ({
+      ...prev,
+      acesso: { ...prev.acesso, ...patch },
+      pessoal: patch.emailLogin !== undefined ? { ...prev.pessoal, email: patch.emailLogin } : prev.pessoal,
+    }))
   }
 
   function updateSenha(patch: Partial<Pick<FuncionarioFormData, 'senhaTemporaria' | 'confirmarSenha'>>) {
