@@ -1,5 +1,10 @@
 import { supabase } from '@/lib/supabaseClient'
-import type { AuthUser, LoginCredentials, UserRole } from '@/types/auth'
+import type { AuthUser, EmpresaDoLogin, LoginCredentials, UserRole } from '@/types/auth'
+import {
+  gravarEmpresaEscolhida,
+  lerEmpresaEscolhida,
+  limparEmpresaEscolhida,
+} from '@/utils/empresaEscolhida'
 
 /**
  * Camada de serviço de autenticação — conectada ao Supabase Auth de verdade.
@@ -10,6 +15,55 @@ import type { AuthUser, LoginCredentials, UserRole } from '@/types/auth'
  * achar, em `usuarios_cliente` (Cliente). É esse cadastro que carrega o
  * "role" e os ids usados pelas permissões (ver usePermissoes.ts).
  */
+
+interface CadastroClienteDoLogin {
+  usuarioClienteId: string
+  clienteId: string
+  nomeUsuario: string
+  perfil: 'gestor' | 'operador'
+  status: string
+  forcarTrocaSenha: boolean
+  nomeEmpresa: string
+}
+
+/** Todos os cadastros de usuário de cliente do login (uma linha por empresa — login único
+ *  para várias empresas). Os nomes das empresas vêm da função `empresas_do_login()`
+ *  (migração 078); se ela ainda não existir no banco, usa só a consulta direta e as empresas
+ *  ficam sem nome ("Empresa 1", "Empresa 2"…). */
+async function buscarCadastrosDeCliente(supabaseUserId: string): Promise<CadastroClienteDoLogin[]> {
+  const { data: linhas } = await supabase
+    .from('usuarios_cliente')
+    .select('id, nome, cliente_id, perfil, status, forcar_troca_senha')
+    .eq('auth_user_id', supabaseUserId)
+
+  const cadastros = (linhas ?? []) as {
+    id: string
+    nome: string
+    cliente_id: string
+    perfil: 'gestor' | 'operador'
+    status: string
+    forcar_troca_senha: boolean
+  }[]
+  if (cadastros.length === 0) return []
+
+  const nomes = new Map<string, string>()
+  const { data: empresas, error } = await supabase.rpc('empresas_do_login')
+  if (!error && Array.isArray(empresas)) {
+    for (const e of empresas as { usuario_cliente_id: string; nome: string }[]) {
+      nomes.set(e.usuario_cliente_id, e.nome)
+    }
+  }
+
+  return cadastros.map((c, i) => ({
+    usuarioClienteId: c.id,
+    clienteId: c.cliente_id,
+    nomeUsuario: c.nome,
+    perfil: c.perfil,
+    status: c.status,
+    forcarTrocaSenha: c.forcar_troca_senha,
+    nomeEmpresa: nomes.get(c.id) ?? `Empresa ${i + 1}`,
+  }))
+}
 
 async function montarAuthUser(supabaseUserId: string, email: string): Promise<AuthUser | null> {
   const { data: funcionario } = await supabase
@@ -30,22 +84,55 @@ async function montarAuthUser(supabaseUserId: string, email: string): Promise<Au
     }
   }
 
-  const { data: usuarioCliente } = await supabase
-    .from('usuarios_cliente')
-    .select('id, nome, cliente_id, status, forcar_troca_senha')
-    .eq('auth_user_id', supabaseUserId)
-    .maybeSingle()
+  // Usuário de cliente. Um login pode ter cadastro em VÁRIAS empresas (login único):
+  //  - uma empresa ativa só: entra direto, como sempre foi;
+  //  - mais de uma: usa a empresa já escolhida nesta aba, ou fica "precisando escolher"
+  //    (o ProtectedRoute leva à tela /escolher-empresa).
+  const cadastros = await buscarCadastrosDeCliente(supabaseUserId)
+  const ativos = cadastros.filter((c) => c.status === 'ativo')
+  if (ativos.length > 0) {
+    // A troca de senha obrigatória vale para o login inteiro (é uma senha só).
+    const forcarTrocaSenha = ativos.some((c) => c.forcarTrocaSenha)
 
-  if (usuarioCliente) {
-    if (usuarioCliente.status !== 'ativo') return null
+    if (ativos.length === 1) {
+      limparEmpresaEscolhida()
+      const unico = ativos[0]
+      return {
+        id: supabaseUserId,
+        name: unico.nomeUsuario,
+        email,
+        role: 'cliente',
+        clienteId: unico.clienteId,
+        usuarioClienteId: unico.usuarioClienteId,
+        forcarTrocaSenha,
+      }
+    }
+
+    const empresas: EmpresaDoLogin[] = ativos.map((c) => ({
+      usuarioClienteId: c.usuarioClienteId,
+      clienteId: c.clienteId,
+      nome: c.nomeEmpresa,
+      perfil: c.perfil,
+    }))
+    const guardada = lerEmpresaEscolhida()
+    const escolhida =
+      guardada && guardada.authUserId === supabaseUserId
+        ? ativos.find((c) => c.usuarioClienteId === guardada.usuarioClienteId)
+        : undefined
+
+    if (!escolhida) limparEmpresaEscolhida()
+
     return {
       id: supabaseUserId,
-      name: usuarioCliente.nome,
+      name: (escolhida ?? ativos[0]).nomeUsuario,
       email,
       role: 'cliente',
-      clienteId: usuarioCliente.cliente_id,
-      usuarioClienteId: usuarioCliente.id,
-      forcarTrocaSenha: usuarioCliente.forcar_troca_senha,
+      clienteId: escolhida?.clienteId,
+      usuarioClienteId: escolhida?.usuarioClienteId,
+      forcarTrocaSenha,
+      empresas,
+      nomeEmpresa: escolhida?.nomeEmpresa,
+      precisaEscolherEmpresa: !escolhida,
     }
   }
 
@@ -80,7 +167,35 @@ export const authService = {
   },
 
   async signOut(): Promise<void> {
+    limparEmpresaEscolhida()
     await supabase.auth.signOut()
+  },
+
+  /** Login com várias empresas: guarda a empresa escolhida (só nesta aba) e devolve o
+   *  AuthUser já com essa empresa. Confere no banco que o login tem cadastro ATIVO nela. */
+  async escolherEmpresa(usuarioClienteId: string): Promise<{ user: AuthUser | null; error?: string }> {
+    const { data } = await supabase.auth.getSession()
+    const supabaseUser = data.session?.user
+    if (!supabaseUser) return { user: null, error: 'Sessão expirada. Entre novamente.' }
+
+    const cadastros = await buscarCadastrosDeCliente(supabaseUser.id)
+    const alvo = cadastros.find((c) => c.usuarioClienteId === usuarioClienteId && c.status === 'ativo')
+    if (!alvo) return { user: null, error: 'Esta empresa não está disponível para o seu login.' }
+
+    gravarEmpresaEscolhida({
+      authUserId: supabaseUser.id,
+      usuarioClienteId: alvo.usuarioClienteId,
+      clienteId: alvo.clienteId,
+    })
+    const user = await montarAuthUser(supabaseUser.id, supabaseUser.email ?? '')
+    return { user }
+  },
+
+  /** "Trocar de empresa": esquece a escolha desta aba e remonta o usuário (que volta a
+   *  ficar "precisando escolher"). */
+  async trocarEmpresa(): Promise<AuthUser | null> {
+    limparEmpresaEscolhida()
+    return this.getSession()
   },
 
   /** Recupera a sessão atual do Supabase (se houver) e monta o AuthUser

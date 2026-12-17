@@ -23,6 +23,9 @@ interface ProtectedRouteProps {
  *  criar um loop de redirecionamento nela mesma (ver checagem abaixo). */
 const ROTA_TROCAR_SENHA = '/trocar-senha'
 
+/** Tela de escolha da empresa (login único para várias empresas). */
+const ROTA_ESCOLHER_EMPRESA = '/escolher-empresa'
+
 /**
  * Protege uma rota simulando o comportamento que um backend real teria:
  * - Sem sessão -> redireciona para /login, guardando de onde veio.
@@ -57,6 +60,12 @@ export function ProtectedRoute({ children, allowedRoles, requiredModule }: Prote
 
   if (user.forcarTrocaSenha && location.pathname !== ROTA_TROCAR_SENHA) {
     return <Navigate to={ROTA_TROCAR_SENHA} replace />
+  }
+
+  // Login ligado a mais de uma empresa e ainda sem escolha: nenhuma tela do portal pode
+  // abrir antes disso (sem empresa, não há dados para mostrar).
+  if (user.precisaEscolherEmpresa && location.pathname !== ROTA_ESCOLHER_EMPRESA) {
+    return <Navigate to={ROTA_ESCOLHER_EMPRESA} replace />
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {

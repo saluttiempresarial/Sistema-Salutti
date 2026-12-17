@@ -9,6 +9,14 @@
 
 export type UserRole = 'admin' | 'funcionario' | 'cliente'
 
+/** Uma empresa em que o login de cliente tem cadastro ativo (login único para várias empresas). */
+export interface EmpresaDoLogin {
+  usuarioClienteId: string
+  clienteId: string
+  nome: string
+  perfil: 'gestor' | 'operador'
+}
+
 export interface AuthUser {
   id: string
   name: string
@@ -33,6 +41,14 @@ export interface AuthUser {
   // senha temporária definida pelo Admin no cadastro). Hoje só vem
   // preenchido para funcionário — ver authService.ts.
   forcarTrocaSenha?: boolean
+  // Login de cliente ligado a MAIS de uma empresa: lista das empresas e nome da que está
+  // em uso. Só vem preenchido quando há mais de uma empresa ativa (role === 'cliente').
+  empresas?: EmpresaDoLogin[]
+  nomeEmpresa?: string
+  // true enquanto a pessoa (com mais de uma empresa) ainda não escolheu a empresa. Nesse
+  // estado `clienteId` e `usuarioClienteId` ficam vazios e o ProtectedRoute leva a
+  // /escolher-empresa.
+  precisaEscolherEmpresa?: boolean
 }
 
 /** Formato mockado hoje; ao integrar com Supabase, o campo `password`
@@ -57,6 +73,10 @@ export interface AuthContextValue {
    *  carregado no AuthUser sem passar por um novo login, como a troca de
    *  senha obrigatória zerando `forcarTrocaSenha`. */
   refreshUser: () => Promise<void>
+  /** Login com várias empresas: define com qual empresa a pessoa vai trabalhar. */
+  selecionarEmpresa: (usuarioClienteId: string) => Promise<{ success: boolean; error?: string }>
+  /** Volta para a tela de escolha da empresa ("Trocar de empresa"). */
+  trocarEmpresa: () => Promise<void>
 }
 
 /** Mapa de para onde cada perfil deve ser redirecionado após o login. */

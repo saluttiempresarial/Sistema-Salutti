@@ -52,6 +52,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(atualizado)
   }
 
+  // Login com várias empresas (login único): escolhe a empresa desta aba.
+  async function selecionarEmpresa(usuarioClienteId: string) {
+    const { user: atualizado, error } = await authService.escolherEmpresa(usuarioClienteId)
+    if (!atualizado) return { success: false, error: error ?? 'Não foi possível escolher a empresa.' }
+    setUser(atualizado)
+    return { success: true }
+  }
+
+  async function trocarEmpresa() {
+    const atualizado = await authService.trocarEmpresa()
+    setUser(atualizado)
+  }
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -60,6 +73,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       refreshUser,
+      selecionarEmpresa,
+      trocarEmpresa,
     }),
     [user, isLoading]
   )

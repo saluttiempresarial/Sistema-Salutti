@@ -27,6 +27,7 @@
 // (sem `participou`) continuam sendo salvas exatamente como antes.
 
 import { supabase } from '@/lib/supabaseClient'
+import { clienteIdEscolhido } from '@/utils/empresaEscolhida'
 import {
   Disputa,
   DisputaFormData,
@@ -278,7 +279,10 @@ export const disputaService = {
    *  dados do vencedor apenas se a liberação permitir. `null` = sem acesso
    *  (por exemplo, usuário com perfil Operador). */
   async listarDoCliente(): Promise<Disputa[] | null> {
-    const { data, error } = await supabase.rpc('relatorio_disputas_cliente')
+    // Login único para várias empresas: passa a empresa escolhida (null = login de uma só).
+    const { data, error } = await supabase.rpc('relatorio_disputas_cliente', {
+      p_cliente_id: clienteIdEscolhido(),
+    })
     if (error) throw new Error(error.message)
     if (data === null) return null
 

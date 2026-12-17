@@ -19,13 +19,21 @@ interface ClienteTopBarProps {
 }
 
 export function ClienteTopBar({ onAbrirMenu }: ClienteTopBarProps) {
-  const { user, logout } = useAuth()
+  const { user, logout, trocarEmpresa } = useAuth()
   const navigate = useNavigate()
 
   function handleLogout() {
     logout()
     navigate('/login', { replace: true })
   }
+
+  // Login único para várias empresas: volta à tela de escolha da empresa.
+  async function handleTrocarEmpresa() {
+    await trocarEmpresa()
+    navigate('/escolher-empresa', { replace: true })
+  }
+
+  const temVariasEmpresas = (user?.empresas?.length ?? 0) > 1
 
   return (
     <header className="sticky top-0 z-30 border-b border-ink-soft/10 bg-paper/95 backdrop-blur">
@@ -40,6 +48,24 @@ export function ClienteTopBar({ onAbrirMenu }: ClienteTopBarProps) {
         </button>
 
         <div className="min-w-0 flex-1">{user?.clienteId && <BuscaCliente />}</div>
+
+        {temVariasEmpresas && (
+          <div className="hidden items-center gap-2 sm:flex">
+            <span
+              className="max-w-[14rem] truncate rounded-full bg-forest-mist px-3 py-1 font-body text-xs font-semibold text-forest-deep"
+              title={user?.nomeEmpresa}
+            >
+              {user?.nomeEmpresa}
+            </span>
+            <button
+              type="button"
+              onClick={handleTrocarEmpresa}
+              className="rounded-lg px-2 py-1 font-body text-xs font-semibold text-forest-deep underline-offset-2 hover:underline"
+            >
+              Trocar de empresa
+            </button>
+          </div>
+        )}
 
         <ClienteNotificacoes />
 

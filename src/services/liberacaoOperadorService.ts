@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient'
+import { clienteIdEscolhido } from '@/utils/empresaEscolhida'
 
 /**
  * Liberação de nível 2 dos Indicadores (migrações 039 e 040): o Responsável
@@ -39,7 +40,9 @@ interface RespostaRpc {
 /** Lê os Operadores da empresa do Responsável logado. Devolve `null` quando o
  *  usuário logado não é Responsável ativo de uma empresa. */
 async function carregar(): Promise<LiberacaoOperadores | null> {
-  const { data, error } = await supabase.rpc('relatorio_operadores_responsavel')
+  const { data, error } = await supabase.rpc('relatorio_operadores_responsavel', {
+    p_cliente_id: clienteIdEscolhido(),
+  })
   if (error) throw new Error(`Não foi possível carregar a liberação dos Operadores: ${error.message}`)
   if (data === null || data === undefined) return null
 
@@ -78,7 +81,9 @@ async function salvar(usuarioId: string, liberacoes: Record<string, boolean>): P
  *  ver, já considerando os dois níveis de liberação. Devolve `null` quando o
  *  usuário não é usuário ativo de cliente. */
 async function indicadoresDoUsuarioLogado(): Promise<string[] | null> {
-  const { data, error } = await supabase.rpc('relatorio_indicadores_cliente')
+  const { data, error } = await supabase.rpc('relatorio_indicadores_cliente', {
+    p_cliente_id: clienteIdEscolhido(),
+  })
   if (error) throw new Error(`Não foi possível carregar os indicadores liberados: ${error.message}`)
   if (data === null || data === undefined) return null
   return data as string[]

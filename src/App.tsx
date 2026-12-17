@@ -7,6 +7,7 @@ import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
 import { RoleRedirect } from '@/pages/RoleRedirect'
 import { TrocarSenhaPage } from '@/pages/TrocarSenhaPage'
+import { EscolherEmpresaPage } from '@/pages/EscolherEmpresaPage'
 import { AdminDashboard } from '@/pages/admin/AdminDashboard'
 import { ClientesPage } from '@/pages/admin/ClientesPage'
 import { FuncionariosPage } from '@/pages/admin/FuncionariosPage'
@@ -56,6 +57,16 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <TrocarSenhaPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Login de cliente ligado a mais de uma empresa: escolha da empresa. */}
+          <Route
+            path="/escolher-empresa"
+            element={
+              <ProtectedRoute allowedRoles={['cliente']}>
+                <EscolherEmpresaPage />
               </ProtectedRoute>
             }
           />
