@@ -91,6 +91,8 @@ export function LicitacoesPage() {
   // clientes fictícios e não continha os clientes reais cadastrados no banco
   // (ex.: a coluna "Cliente" ficava em branco para qualquer cliente real).
   const [nomesClientes, setNomesClientes] = useState<Record<string, string>>({});
+  // Clientes desativados: continuam com nome na tabela (licitações antigas), mas não aparecem no filtro.
+  const [idsClientesInativos, setIdsClientesInativos] = useState<Set<string>>(new Set());
 
   // Alerta "Falta marca/modelo" por licitação (15/10, Márcio): itens com valor
   // preenchido e sem marca e/ou modelo. Falha na consulta não bloqueia a lista.
@@ -162,10 +164,13 @@ export function LicitacoesPage() {
     clienteService.list({ page: 1, pageSize: 200 }).then((resultado) => {
       if (!ativo) return;
       const mapa: Record<string, string> = {};
+      const inativos = new Set<string>();
       resultado.data.forEach((c) => {
         mapa[c.id] = c.empresa.nomeFantasia;
+        if (c.status === 'inativo') inativos.add(c.id);
       });
       setNomesClientes(mapa);
+      setIdsClientesInativos(inativos);
     });
     return () => {
       ativo = false;
@@ -198,8 +203,11 @@ export function LicitacoesPage() {
     const permitidos = restricaoDados?.clienteIds;
     return Object.entries(nomesClientes)
       .filter(([id]) => !permitidos || permitidos.includes(id))
+      // Cliente desativado não aparece no filtro — exceto se já estiver selecionado (ex.: veio
+      // de um link com ?cliente=), para o filtro não ficar apontando para uma opção que sumiu.
+      .filter(([id]) => !idsClientesInativos.has(id) || id === clienteFiltro)
       .sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
-  }, [nomesClientes, restricaoDados]);
+  }, [nomesClientes, restricaoDados, idsClientesInativos, clienteFiltro]);
 
   function aplicarFiltroCliente(id: string) {
     setPage(1);
