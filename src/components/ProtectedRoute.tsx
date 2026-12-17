@@ -64,7 +64,13 @@ export function ProtectedRoute({ children, allowedRoles, requiredModule }: Prote
 
   // Login ligado a mais de uma empresa e ainda sem escolha: nenhuma tela do portal pode
   // abrir antes disso (sem empresa, não há dados para mostrar).
-  if (user.precisaEscolherEmpresa && location.pathname !== ROTA_ESCOLHER_EMPRESA) {
+  // A troca de senha obrigatória vem ANTES e não depende da empresa: sem essa exceção, as duas
+  // regras mandavam a pessoa uma para a outra sem parar (tela em branco, "Throttling navigation").
+  if (
+    user.precisaEscolherEmpresa &&
+    location.pathname !== ROTA_ESCOLHER_EMPRESA &&
+    location.pathname !== ROTA_TROCAR_SENHA
+  ) {
     return <Navigate to={ROTA_ESCOLHER_EMPRESA} replace />
   }
 
