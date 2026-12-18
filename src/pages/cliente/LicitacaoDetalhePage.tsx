@@ -51,6 +51,8 @@ import {
   ItemChecklistExigencia,
   StatusExigencia,
   STATUS_EXIGENCIA_LABEL,
+  FICHA_TECNICA_CAMPOS,
+  fichaTecnicaTemConteudo,
 } from '@/types/licitacao'
 import { formatarDataHora, formatarMoeda, formatarNumero } from '@/utils/prazoUtils'
 import { totalReferenciaItem, totalReferenciaGrupo, totalReferenciaOportunidade, licitacaoExclusivaMeEpp, podeEditarPropostaCliente, DIAS_UTEIS_LIMITE_EDICAO_PROPOSTA_CLIENTE } from '@/utils/licitacaoCalculos'
@@ -65,6 +67,7 @@ const TABS = [
   { id: 'comerciais', label: 'Cond. Comerciais' },
   { id: 'outras', label: 'Outras Exigências' },
   { id: 'itens', label: 'Itens' },
+  { id: 'ficha', label: 'Ficha técnica' },
 ]
 
 // Aba de checklist sem nenhum item marcado não aparece para o Cliente (23/11/2026).
@@ -323,6 +326,8 @@ export function LicitacaoDetalhePage() {
               }
               if (aba.id === 'declaracoes') return temItemMarcado(licitacao.declaracoes)
               if (aba.id === 'outras') return temItemMarcado(licitacao.outrasExigencias)
+              // Ficha técnica (18/12/2026): só aparece quando a Salutti já escreveu algo nela.
+              if (aba.id === 'ficha') return fichaTecnicaTemConteudo(licitacao.fichaTecnica)
               return true
             })}
             activeTab={abaAtiva}
@@ -491,6 +496,21 @@ export function LicitacaoDetalhePage() {
             {abaAtiva === 'outras' && (
               <div className="space-y-5">
                 <ChecklistLeitura itens={licitacao.outrasExigencias} />
+              </div>
+            )}
+
+            {abaAtiva === 'ficha' && (
+              <div className="space-y-5">
+                {FICHA_TECNICA_CAMPOS.filter(({ chave }) => (licitacao.fichaTecnica?.[chave] ?? '').trim() !== '').map(
+                  ({ chave, rotulo }) => (
+                    <div key={chave}>
+                      <p className="font-mono text-xs uppercase tracking-wide text-ink-soft">{rotulo}</p>
+                      <p className="mt-1 whitespace-pre-line font-body text-sm text-ink">
+                        {licitacao.fichaTecnica[chave]}
+                      </p>
+                    </div>
+                  )
+                )}
               </div>
             )}
 

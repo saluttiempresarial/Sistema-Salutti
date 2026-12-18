@@ -18,6 +18,7 @@
 import { supabase } from '@/lib/supabaseClient'
 import { limparNumeroPregao } from '@/utils/numeroPregao'
 import type { MotivoNaoParticipacao } from '@/types/motivoNaoParticipacao'
+import { fichaTecnicaVazia, normalizarFichaTecnica } from '@/types/licitacao'
 import type {
   Licitacao,
   LicitacaoFormData,
@@ -91,6 +92,7 @@ interface LicitacaoRow {
   condicoes_comerciais: Licitacao['condicoesComerciais']
   outras_exigencias: Licitacao['outrasExigencias']
   pontos_atencao: string | null
+  ficha_tecnica?: unknown
   decisao_cliente: Licitacao['decisaoCliente']
   motivo_recusa_cliente: string | null
   motivo_nao_participacao: Licitacao['motivoNaoParticipacao'] | null
@@ -259,6 +261,7 @@ function paraLicitacao(
     condicoesComerciais: row.condicoes_comerciais,
     outrasExigencias: row.outras_exigencias ?? [],
     pontosAtencao: row.pontos_atencao ?? '',
+    fichaTecnica: normalizarFichaTecnica(row.ficha_tecnica),
     grupos: grupos.map(paraGrupo),
     itens: itens.map(paraItem),
     totalItens: itens.length,
@@ -324,6 +327,7 @@ function paraColunasLicitacao(dados: LicitacaoFormData) {
     condicoes_comerciais: dados.condicoesComerciais,
     outras_exigencias: dados.outrasExigencias,
     pontos_atencao: dados.pontosAtencao,
+    ficha_tecnica: dados.fichaTecnica ?? fichaTecnicaVazia(),
     decisao_cliente: dados.decisaoCliente,
     motivo_recusa_cliente: dados.motivoRecusaCliente || null,
     motivo_nao_participacao: dados.motivoNaoParticipacao ?? null,

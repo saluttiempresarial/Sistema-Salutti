@@ -673,6 +673,64 @@ export interface ItemLicitacao {
 // ---------------------------------------------------------------------------
 // Licitação — registro completo
 // ---------------------------------------------------------------------------
+/**
+ * Ficha técnica da licitação (18/12/2026) — o "Parecer da Licitação" da Salutti, escrito pelo
+ * Analista/Administrador e lido também pelo Cliente no portal. Só traz o que o sistema ainda
+ * não tinha: Conclusão, Oportunidade, Análise comercial, Análise financeira, Estratégia e
+ * Próximos passos (mais o Lembrete). Ficam de fora, de propósito, o que já existe em outras
+ * abas: "Pontos de atenção e riscos" (aba Ponto de Atenção) e "Exigências" e "Documentos"
+ * (abas Habilitação, Declarações e Cond. Comerciais). Guardada em uma coluna jsonb
+ * (`ficha_tecnica`, migração 079); texto livre em cada campo.
+ */
+export interface FichaTecnica {
+  lembrete: string;
+  conclusao: string;
+  oportunidade: string;
+  analiseComercial: string;
+  analiseFinanceira: string;
+  estrategia: string;
+  proximosPassos: string;
+}
+
+export const FICHA_TECNICA_CAMPOS: Array<{ chave: keyof FichaTecnica; rotulo: string }> = [
+  { chave: 'lembrete', rotulo: 'Lembrete' },
+  { chave: 'conclusao', rotulo: 'Conclusão' },
+  { chave: 'oportunidade', rotulo: 'Oportunidade' },
+  { chave: 'analiseComercial', rotulo: 'Análise comercial' },
+  { chave: 'analiseFinanceira', rotulo: 'Análise financeira' },
+  { chave: 'estrategia', rotulo: 'Estratégia' },
+  { chave: 'proximosPassos', rotulo: 'Próximos passos' },
+];
+
+export function fichaTecnicaVazia(): FichaTecnica {
+  return {
+    lembrete: '',
+    conclusao: '',
+    oportunidade: '',
+    analiseComercial: '',
+    analiseFinanceira: '',
+    estrategia: '',
+    proximosPassos: '',
+  };
+}
+
+/** Aceita qualquer valor vindo do banco ou de um rascunho antigo e devolve uma ficha completa. */
+export function normalizarFichaTecnica(valor: unknown): FichaTecnica {
+  const base = fichaTecnicaVazia();
+  if (!valor || typeof valor !== 'object') return base;
+  const origem = valor as Record<string, unknown>;
+  (Object.keys(base) as Array<keyof FichaTecnica>).forEach((chave) => {
+    const texto = origem[chave];
+    if (typeof texto === 'string') base[chave] = texto;
+  });
+  return base;
+}
+
+/** true quando pelo menos um campo da ficha tem texto (usado para esconder a aba do Cliente). */
+export function fichaTecnicaTemConteudo(ficha: FichaTecnica | undefined): boolean {
+  return !!ficha && Object.values(ficha).some((t) => typeof t === 'string' && t.trim() !== '');
+}
+
 export interface Licitacao {
   id: string;
 
@@ -728,6 +786,9 @@ export interface Licitacao {
 
   // Aba 6 — Pontos de Atenção
   pontosAtencao: string;
+
+  // Ficha técnica (Parecer da Licitação) — ver FichaTecnica acima.
+  fichaTecnica: FichaTecnica;
 
   // Aba 7 — Itens
   grupos: GrupoItens[];

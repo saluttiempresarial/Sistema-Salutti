@@ -81,6 +81,9 @@ import {
   SUBCONTRATACAO_SERVICO_LABEL,
   CRITERIOS_JULGAMENTO,
   SUBCONTRATACAO_SERVICO_DESCRICAO,
+  FICHA_TECNICA_CAMPOS,
+  fichaTecnicaVazia,
+  normalizarFichaTecnica,
 } from '../../../types/licitacao';
 import { clienteService } from '../../../services/clienteService';
 import { PorteEmpresa } from '../../../types/cliente';
@@ -165,6 +168,7 @@ function construirTabs(
     { id: 'comerciais', label: comContagem('Cond. Comerciais', faltandoComerciais) },
     ...(mostrarOutras ? [{ id: 'outras', label: comContagem('Outras Exigências', pendentesOutras) }] : []),
     { id: 'itens', label: 'Itens' },
+    { id: 'ficha', label: 'Ficha técnica' },
     { id: 'atencao', label: 'Ponto de Atenção' },
   ];
 }
@@ -264,6 +268,8 @@ function criarFormularioVazio(): LicitacaoFormData {
     outrasExigencias: criarChecklistVazio(OUTRAS_EXIGENCIAS_ITENS),
 
     pontosAtencao: '',
+
+    fichaTecnica: fichaTecnicaVazia(),
 
     grupos: [],
     itens: [],
@@ -648,6 +654,8 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
     if (rascunho) {
       setForm({
         ...rascunho,
+        // Rascunhos salvos antes da Ficha técnica (18/12/2026) não têm o campo.
+        fichaTecnica: normalizarFichaTecnica(rascunho.fichaTecnica),
         habilitacao: normalizarHabilitacao(rascunho.habilitacao, tipoDoObjeto(rascunho.objeto)),
         declaracoes: normalizarChecklistCampo(rascunho.declaracoes, listasDeExigencias(tipoDoObjeto(rascunho.objeto)).declaracoes),
         outrasExigencias: normalizarChecklistCampo(rascunho.outrasExigencias, listasDeExigencias(tipoDoObjeto(rascunho.objeto)).outras),
@@ -2672,6 +2680,32 @@ export function LicitacaoFormModal({ isOpen, onClose, onSave, licitacaoEmEdicao,
                 Total da oportunidade: {formatarMoeda(totalOportunidade)}
               </span>
             </div>
+          </div>
+        )}
+
+        {/* Ficha técnica (Parecer da Licitação) — 18/12/2026. O Cliente também lê esta aba no portal. */}
+        {abaAtiva === 'ficha' && (
+          <div className="space-y-4">
+            <p className="font-body text-sm text-ink-soft">
+              Parecer da licitação. O <strong>Cliente também vê esta aba</strong> no portal, depois que a licitação
+              for liberada para ele — escreva com isso em mente. Pontos de atenção e riscos ficam na aba{' '}
+              <strong>Ponto de Atenção</strong>; exigências e documentos já estão nas abas Habilitação, Declarações e
+              Cond. Comerciais.
+            </p>
+            {FICHA_TECNICA_CAMPOS.map(({ chave, rotulo }) => (
+              <TextAreaField
+                key={chave}
+                label={rotulo}
+                value={form.fichaTecnica?.[chave] ?? ''}
+                onChange={(e) =>
+                  atualizarCampo('fichaTecnica', {
+                    ...normalizarFichaTecnica(form.fichaTecnica),
+                    [chave]: e.target.value,
+                  })
+                }
+                rows={chave === 'lembrete' ? 4 : 6}
+              />
+            ))}
           </div>
         )}
 
