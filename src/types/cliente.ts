@@ -17,6 +17,58 @@ export const PORTE_EMPRESA_LABEL: Record<PorteEmpresa, string> = {
   demais: 'Demais',
 }
 
+/** Portais de compras públicas em que o cliente pode ter cadastro (lista definida pela Salutti em
+ *  18/12/2026). Para cada um registra-se se o cadastro do cliente está Ativo ou Inativo; sem
+ *  marcação = "Não informado". */
+export type StatusPortalCliente = 'ativo' | 'inativo'
+
+export const STATUS_PORTAL_CLIENTE_LABEL: Record<StatusPortalCliente, string> = {
+  ativo: 'Ativo',
+  inativo: 'Inativo',
+}
+
+export const PORTAIS_CLIENTE = [
+  { id: 'compras_gov_br', rotulo: 'Compras.gov.br' },
+  { id: 'bll_compras', rotulo: 'BLL Compras' },
+  { id: 'portal_compras_publicas', rotulo: 'Portal de Compras Públicas' },
+  { id: 'bbmnet', rotulo: 'BBMNET' },
+  { id: 'licitacoes_e', rotulo: 'Licitações-e (Banco do Brasil)' },
+  { id: 'licitanet', rotulo: 'Licitanet' },
+  { id: 'comprasbr', rotulo: 'ComprasBR' },
+  { id: 'fiorilli', rotulo: 'Fiorilli (SCPI – Portal de Compras)' },
+  { id: 'bnc_compras', rotulo: 'BNC Compras' },
+  { id: 'licitar_digital', rotulo: 'Licitar Digital' },
+  { id: 'outro', rotulo: 'Outro / portal próprio' },
+] as const
+
+export type PortalClienteId = (typeof PORTAIS_CLIENTE)[number]['id']
+
+export interface ClientePortais {
+  status: Partial<Record<PortalClienteId, StatusPortalCliente>>
+  /** Nome do "Outro / portal próprio" (só faz sentido quando esse portal tem status). */
+  outroNome: string
+}
+
+export function criarPortaisVazios(): ClientePortais {
+  return { status: {}, outroNome: '' }
+}
+
+/** Aceita qualquer valor vindo do banco e devolve os portais completos e válidos. */
+export function normalizarPortais(valor: unknown): ClientePortais {
+  const resultado = criarPortaisVazios()
+  if (!valor || typeof valor !== 'object') return resultado
+  const origem = valor as { status?: unknown; outroNome?: unknown }
+  if (origem.status && typeof origem.status === 'object') {
+    const status = origem.status as Record<string, unknown>
+    PORTAIS_CLIENTE.forEach(({ id }) => {
+      const v = status[id]
+      if (v === 'ativo' || v === 'inativo') resultado.status[id] = v
+    })
+  }
+  if (typeof origem.outroNome === 'string') resultado.outroNome = origem.outroNome
+  return resultado
+}
+
 export interface ClienteDadosEmpresa {
   razaoSocial: string
   nomeFantasia: string
@@ -25,6 +77,8 @@ export interface ClienteDadosEmpresa {
   inscricaoEstadual: string
   site: string
   porte: PorteEmpresa
+  /** Portais de compras em que o cliente tem cadastro (ativo/inativo). */
+  portais: ClientePortais
 }
 
 export interface ClienteEndereco {
@@ -79,6 +133,7 @@ export function criarClienteFormVazio(): ClienteFormData {
       inscricaoEstadual: '',
       site: '',
       porte: 'demais',
+      portais: criarPortaisVazios(),
     },
     endereco: {
       cep: '',
@@ -103,7 +158,10 @@ export function criarClienteFormVazio(): ClienteFormData {
 
 export function clienteParaFormData(cliente: Cliente): ClienteFormData {
   return {
-    empresa: { ...cliente.empresa },
+    empresa: {
+      ...cliente.empresa,
+      portais: { status: { ...cliente.empresa.portais?.status }, outroNome: cliente.empresa.portais?.outroNome ?? '' },
+    },
     endereco: { ...cliente.endereco },
     contato: { ...cliente.contato },
     status: cliente.status,

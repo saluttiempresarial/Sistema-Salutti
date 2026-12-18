@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient'
 import { maskCNPJ } from '@/utils/masks'
 import type { Cliente, ClienteFormData, ClienteStatus, PorteEmpresa } from '@/types/cliente'
+import { normalizarPortais, criarPortaisVazios } from '@/types/cliente'
 
 /**
  * Camada de serviço do módulo de Clientes — conectada ao Supabase (tabela
@@ -35,6 +36,7 @@ interface ClienteRow {
   porte: PorteEmpresa
   inscricao_estadual: string | null
   site: string | null
+  portais?: unknown
   cep: string | null
   endereco: string | null
   numero: string | null
@@ -64,6 +66,7 @@ function paraCliente(row: ClienteRow): Cliente {
       porte: row.porte ?? 'demais',
       inscricaoEstadual: row.inscricao_estadual ?? '',
       site: row.site ?? '',
+      portais: normalizarPortais(row.portais),
     },
     endereco: {
       cep: row.cep ?? '',
@@ -100,6 +103,7 @@ function paraColunas(formData: ClienteFormData) {
     porte: formData.empresa.porte,
     inscricao_estadual: formData.empresa.inscricaoEstadual,
     site: formData.empresa.site,
+    portais: formData.empresa.portais ?? criarPortaisVazios(),
     cep: formData.endereco.cep,
     endereco: formData.endereco.endereco,
     numero: formData.endereco.numero,

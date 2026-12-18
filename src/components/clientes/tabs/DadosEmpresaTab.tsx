@@ -1,5 +1,11 @@
-import type { ClienteDadosEmpresa, ClienteStatus, PorteEmpresa } from '@/types/cliente'
-import { SEGMENTOS_DISPONIVEIS, PORTE_EMPRESA_LABEL } from '@/types/cliente'
+import type { ClienteDadosEmpresa, ClienteStatus, PorteEmpresa, PortalClienteId, StatusPortalCliente } from '@/types/cliente'
+import {
+  SEGMENTOS_DISPONIVEIS,
+  PORTE_EMPRESA_LABEL,
+  PORTAIS_CLIENTE,
+  STATUS_PORTAL_CLIENTE_LABEL,
+  normalizarPortais,
+} from '@/types/cliente'
 import { TextField } from '@/components/TextField'
 import { SelectField } from '@/components/SelectField'
 import { maskCNPJ } from '@/utils/masks'
@@ -19,6 +25,8 @@ const STATUS_OPTIONS = [
   { value: 'inativo', label: 'Inativo' },
 ]
 
+const STATUS_PORTAL_OPTIONS = Object.entries(STATUS_PORTAL_CLIENTE_LABEL).map(([value, label]) => ({ value, label }))
+
 const PORTE_OPTIONS = Object.entries(PORTE_EMPRESA_LABEL).map(([value, label]) => ({ value, label }))
 
 export function DadosEmpresaTab({
@@ -29,6 +37,16 @@ export function DadosEmpresaTab({
   onChangeStatus,
   onClearError,
 }: DadosEmpresaTabProps) {
+  const portais = normalizarPortais(empresa.portais)
+
+  // Marca o portal como Ativo/Inativo; vazio = "Não informado" (remove a marcação).
+  function alterarPortal(id: PortalClienteId, valor: string) {
+    const status = { ...portais.status }
+    if (valor === 'ativo' || valor === 'inativo') status[id] = valor as StatusPortalCliente
+    else delete status[id]
+    onChange({ portais: { ...portais, status } })
+  }
+
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <TextField
@@ -97,6 +115,33 @@ export function DadosEmpresaTab({
         options={STATUS_OPTIONS}
         onChange={(e) => onChangeStatus(e.target.value as ClienteStatus)}
       />
+
+      {/* Portais de compras em que o cliente tem cadastro (18/12/2026). */}
+      <div className="sm:col-span-2">
+        <p className="font-body text-sm font-semibold text-forest-deep">Portais</p>
+        <p className="mt-0.5 font-body text-xs text-ink-soft">
+          Informe se o cadastro do cliente em cada portal está ativo ou inativo. Deixe em &quot;Não informado&quot; o
+          que ainda não foi conferido.
+        </p>
+      </div>
+      {PORTAIS_CLIENTE.map(({ id, rotulo }) => (
+        <SelectField
+          key={id}
+          label={rotulo}
+          value={portais.status[id] ?? ''}
+          placeholder="Não informado"
+          options={STATUS_PORTAL_OPTIONS}
+          onChange={(e) => alterarPortal(id, e.target.value)}
+        />
+      ))}
+      {portais.status.outro && (
+        <TextField
+          label="Nome do outro portal / portal próprio"
+          value={portais.outroNome}
+          onChange={(e) => onChange({ portais: { ...portais, outroNome: e.target.value } })}
+          className="sm:col-span-2"
+        />
+      )}
     </div>
   )
 }
