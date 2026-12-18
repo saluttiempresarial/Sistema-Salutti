@@ -134,14 +134,13 @@ export function DadosEmpresaTab({
           onChange={(e) => alterarPortal(id, e.target.value)}
         />
       ))}
-      {portais.status.outro && (
-        <TextField
-          label="Nome do outro portal / portal próprio"
-          value={portais.outroNome}
-          onChange={(e) => onChange({ portais: { ...portais, outroNome: e.target.value } })}
-          className="sm:col-span-2"
-        />
-      )}
+      {/* Campo sempre aberto: o nome do "Outro / portal próprio" pode ser digitado a qualquer momento. */}
+      <TextField
+        label="Nome do outro portal / portal próprio"
+        value={portais.outroNome}
+        placeholder="Digite o nome do portal"
+        onChange={(e) => onChange({ portais: { ...portais, outroNome: e.target.value } })}
+      />
     </div>
   )
 }
