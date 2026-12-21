@@ -251,7 +251,15 @@ export function DisputasPage() {
     // decisaoCliente (setado por registrar_decisao_cliente quando o cliente
     // clica "Quero Participar") — corrigido em 29/09; "status" é um campo
     // separado, editado manualmente.
-    return licitacoes.filter((l) => !idsComDisputa.has(l.id) && l.decisaoCliente === 'participar');
+    // 21/12/2026: também entram as que o cliente RECUSOU e cuja sessão já passou — para o
+    // analista/administrador registrar a disputa e marcar "Participamos? Não" (motivo opcional).
+    // Antes elas não apareciam aqui e ficavam para sempre como "Pendente".
+    const agora = Date.now();
+    return licitacoes.filter((l) => {
+      if (idsComDisputa.has(l.id)) return false;
+      if (l.decisaoCliente === 'participar') return true;
+      return l.decisaoCliente === 'recusar' && new Date(l.dataEfetivaLicitacao || l.dataLicitacao).getTime() <= agora;
+    });
   }, [disputas, licitacoes]);
 
   // Clientes que aparecem nas disputas listadas (opções do filtro "Cliente").
@@ -385,6 +393,7 @@ export function DisputasPage() {
             {licitacoesSemDisputa.map((l) => (
               <option key={l.id} value={l.id} className="bg-white text-ink">
                 {l.numeroPregao} — {l.orgao}
+                {l.decisaoCliente === 'recusar' ? ' (cliente recusou)' : ''}
               </option>
             ))}
           </select>
