@@ -771,7 +771,10 @@ export function LicitacoesPage() {
                 <tbody className="divide-y divide-ink-soft/10">
                   {itens.map((licitacao) => (
                     <tr key={licitacao.id} className="align-middle transition-colors hover:bg-paper-2/50">
-                      <td className="whitespace-nowrap px-3 py-4 font-semibold text-ink">{licitacao.numeroPregao}</td>
+                      {/* 21/12/2026: número do pregão em até 2 linhas (o texto completo fica no balão ao passar o mouse). */}
+                      <td className="min-w-[200px] max-w-[280px] px-3 py-4 font-semibold text-ink" title={licitacao.numeroPregao}>
+                        <p className="line-clamp-2 break-words">{licitacao.numeroPregao}</p>
+                      </td>
                       <td className="min-w-[130px] max-w-[240px] px-3 py-4" title={licitacao.orgao}>
                         <p className="line-clamp-2 text-ink">{licitacao.orgao}</p>
                         <p className="text-xs text-ink-soft">{nomeModalidade(licitacao)}</p>
