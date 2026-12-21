@@ -36,7 +36,10 @@ export type StatusLicitacao =
   | 'em_analise'
   | 'enviado'
   | 'ganho'
-  | 'perdido';
+  | 'perdido'
+  // 21/12/2026: a disputa foi registrada com "Participamos? Não" (ex.: o cliente recusou e a sessão
+  // passou). Encerra a licitação, como ganho/perdido.
+  | 'nao_participou';
 
 export const STATUS_LICITACAO_LABEL: Record<StatusLicitacao, string> = {
   pendente: 'Pendente',
@@ -44,6 +47,7 @@ export const STATUS_LICITACAO_LABEL: Record<StatusLicitacao, string> = {
   enviado: 'Enviado',
   ganho: 'Ganho',
   perdido: 'Perdido',
+  nao_participou: 'Não participou',
 };
 
 export type ModalidadeLicitacao = 'pregao_eletronico' | 'concorrencia';

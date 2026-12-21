@@ -53,6 +53,7 @@ const STATUS_TONE: Record<StatusLicitacao, StatusTone> = {
   enviado: 'warning',
   ganho: 'success',
   perdido: 'danger',
+  nao_participou: 'neutral',
 };
 
 const PAGE_SIZE = 8;

@@ -36,6 +36,7 @@ const STATUS_TONE: Record<StatusLicitacao, StatusTone> = {
   enviado: 'warning',
   ganho: 'success',
   perdido: 'danger',
+  nao_participou: 'neutral',
 }
 
 const DECISAO_CLASSES: Record<DecisaoCliente, string> = {
@@ -217,7 +218,7 @@ export function PainelLicitacoesAtivas({
             >
               <option value="">Todos</option>
               {(Object.keys(STATUS_LICITACAO_LABEL) as StatusLicitacao[])
-                .filter((s) => s !== 'ganho' && s !== 'perdido')
+                .filter((s) => s !== 'ganho' && s !== 'perdido' && s !== 'nao_participou')
                 .map((s) => (
                   <option key={s} value={s}>
                     {STATUS_LICITACAO_LABEL[s]}

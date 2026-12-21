@@ -87,7 +87,7 @@ export function ClienteNotificacoes() {
     const agora = Date.now()
     const limiteNova = agora - DIAS_COMO_NOVA * 24 * 60 * 60 * 1000
     return licitacoes
-      .filter((l) => l.decisaoCliente === 'pendente' && l.status !== 'ganho' && l.status !== 'perdido')
+      .filter((l) => l.decisaoCliente === 'pendente' && l.status !== 'ganho' && l.status !== 'perdido' && l.status !== 'nao_participou')
       .map((licitacao) => {
         const prazo = prazoPropostaClienteInfo(licitacao)
         return {

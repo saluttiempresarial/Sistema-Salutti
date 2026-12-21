@@ -613,10 +613,10 @@ export const licitacaoService = {
     return rows.map((row) => paraLicitacao(row, [], itensPorLicitacao.get(row.id) ?? []))
   },
 
-  // Todas as licitações ainda em andamento (exclui 'ganho'/'perdido'), sem
+  // Todas as licitações ainda em andamento (exclui 'ganho'/'perdido'/'nao_participou'), sem
   // paginação, ordenadas pela sessão mais próxima primeiro.
   async listarAtivas(restricao: { clienteIds?: string[]; licitacaoIds?: string[] } = {}): Promise<Licitacao[]> {
-    let query = supabase.from('licitacoes').select('*').not('status', 'in', '(ganho,perdido)')
+    let query = supabase.from('licitacoes').select('*').not('status', 'in', '(ganho,perdido,nao_participou)')
     query = aplicarRestricaoPermissao(query, restricao.clienteIds, restricao.licitacaoIds)
     const { data, error } = await query.order('data_licitacao', { ascending: true })
     if (error) throw new Error(error.message)

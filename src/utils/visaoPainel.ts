@@ -31,7 +31,7 @@ export function enderecoVisaoPainel(visao: VisaoPainel): string {
 
 /** A licitação entra na visão? (`l` já deve ser uma licitação em andamento.) */
 export function licitacaoNaVisao(l: Licitacao, visao: VisaoPainel): boolean {
-  if (l.status === 'ganho' || l.status === 'perdido') return false
+  if (l.status === 'ganho' || l.status === 'perdido' || l.status === 'nao_participou') return false
   if (!l.liberadaAoClienteEm) return false
   switch (visao) {
     case 'ativas':

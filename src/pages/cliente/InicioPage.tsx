@@ -90,7 +90,7 @@ export function InicioPage() {
   const emAndamento = useMemo(
     () =>
       licitacoes.filter(
-        (l) => l.status !== 'ganho' && l.status !== 'perdido' && l.decisaoCliente === 'participar'
+        (l) => l.status !== 'ganho' && l.status !== 'perdido' && l.status !== 'nao_participou' && l.decisaoCliente === 'participar'
       ),
     [licitacoes]
   )

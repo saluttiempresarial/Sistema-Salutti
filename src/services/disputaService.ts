@@ -258,6 +258,21 @@ async function sincronizarStatusLicitacao(licitacaoId: string, resultado: Result
   }
 }
 
+// 21/12/2026: disputa registrada com "Participamos? Não" → a licitação passa a "Não participou"
+// (antes ficava "Pendente" para sempre). Não mexe em licitação já ganha/perdida. Se a disputa
+// for corrigida para "Participamos? Sim" e a licitação estava "Não participou", volta a "Enviado".
+async function sincronizarStatusNaoParticipacao(licitacaoId: string, participou: boolean | null | undefined, usuario: string) {
+  if (participou === null || participou === undefined) return
+  const { data, error } = await supabase.from('licitacoes').select('status').eq('id', licitacaoId).maybeSingle()
+  if (error || !data) return
+  const atual = (data as { status: string }).status
+  if (participou === false && atual !== 'ganho' && atual !== 'perdido' && atual !== 'nao_participou') {
+    await licitacaoService.atualizarStatus(licitacaoId, 'nao_participou', usuario)
+  } else if (participou === true && atual === 'nao_participou') {
+    await licitacaoService.atualizarStatus(licitacaoId, 'enviado', usuario)
+  }
+}
+
 export const disputaService = {
   async buscarPorLicitacao(licitacaoId: string): Promise<Disputa | null> {
     const { data, error } = await supabase
@@ -333,6 +348,7 @@ export const disputaService = {
     const row = data as DisputaRow
     await salvarItensDaDisputa(row.id, itens)
     await sincronizarStatusLicitacao(row.licitacao_id, row.resultado, usuario)
+    await sincronizarStatusNaoParticipacao(row.licitacao_id, row.participou, usuario)
 
     const itensRows = await buscarItensDaDisputa(row.id)
     return paraDisputa(row, itensRows)
@@ -376,6 +392,7 @@ export const disputaService = {
     if (dados.resultado || colunasSelo.resultado) {
       await sincronizarStatusLicitacao(row.licitacao_id, row.resultado, usuario)
     }
+    await sincronizarStatusNaoParticipacao(row.licitacao_id, row.participou, usuario)
 
     const itensRows = await buscarItensDaDisputa(id)
     return paraDisputa(row, itensRows)
