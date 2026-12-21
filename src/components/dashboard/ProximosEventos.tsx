@@ -75,7 +75,7 @@ export function ProximosEventos({
       <header className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <IconeCalendario className="h-6 w-6 text-forest" />
-          <h2 className="font-display text-xl font-semibold text-forest-deep">Próximas licitações</h2>
+          <h2 className="font-display text-xl font-semibold text-forest-deep">Licitações confirmadas</h2>
         </div>
         {linkVerTodos && (
           <Link
