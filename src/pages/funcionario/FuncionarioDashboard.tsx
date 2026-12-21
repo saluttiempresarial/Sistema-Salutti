@@ -22,6 +22,7 @@ import { CalendarioLicitacoes } from '@/components/Licitacoes/CalendarioLicitaco
 import { CabecalhoPainel } from '@/components/dashboard/CabecalhoPainel'
 import { CartaoResumo } from '@/components/dashboard/CartaoResumo'
 import { CartoesPrazos } from '@/components/dashboard/CartoesPrazos'
+import { enderecoVisaoPainel } from '@/utils/visaoPainel'
 import { useAcoesDisputa } from '@/hooks/useAcoesDisputa'
 import { ProximosEventos } from '@/components/dashboard/ProximosEventos'
 import { PainelLicitacoesAtivas } from '@/components/dashboard/PainelLicitacoesAtivas'
@@ -34,6 +35,10 @@ export function FuncionarioDashboard() {
   // (05/11, Márcio). As ainda não liberadas ficam na tela Licitações.
   const licitacoes = useMemo(() => todasAtivas.filter((l) => !!l.liberadaAoClienteEm), [todasAtivas])
   const { alertas: acoes, carregando: carregandoAcoes } = useAcoesDisputa()
+  // Calendário e "Próximas licitações": só as que o cliente confirmou que vai participar
+  // (21/12/2026, Márcio). Recusadas e ainda sem resposta não aparecem; as pendentes
+  // continuam em "Aguardando decisão do cliente" e na tela Licitações.
+  const noCalendario = useMemo(() => licitacoes.filter((l) => l.decisaoCliente === 'participar'), [licitacoes])
 
   const aguardandoCliente = useMemo(
     // Só conta quem já foi liberada ao cliente (correção de 04/11).
@@ -52,13 +57,12 @@ export function FuncionarioDashboard() {
           legenda="em andamento"
           icone={<IconeDocumento className="h-8 w-8" />}
           tom="verde"
-          to="/admin/licitacoes"
+          to={enderecoVisaoPainel('ativas')}
         />
         <CartoesPrazos
           licitacoes={licitacoes}
           acoes={acoes}
           carregando={carregando || carregandoAcoes}
-          to="/admin/calendario"
         />
         <CartaoResumo
           titulo="Aguardando decisão do cliente"
@@ -66,7 +70,7 @@ export function FuncionarioDashboard() {
           legenda="em análise"
           icone={<IconePessoas className="h-8 w-8" />}
           tom="azul"
-          to="/admin/licitacoes"
+          to={enderecoVisaoPainel('aguardando_decisao')}
         />
       </div>
 
@@ -79,11 +83,11 @@ export function FuncionarioDashboard() {
           {carregando ? (
             <p className="py-10 text-center font-body text-sm text-ink-soft">Carregando...</p>
           ) : (
-            <CalendarioLicitacoes licitacoes={licitacoes} amplo mostrarLegenda={false} />
+            <CalendarioLicitacoes licitacoes={noCalendario} amplo mostrarLegenda={false} />
           )}
         </section>
 
-        <ProximosEventos licitacoes={licitacoes} carregando={carregando} />
+        <ProximosEventos licitacoes={noCalendario} carregando={carregando} />
       </div>
 
       <PainelLicitacoesAtivas

@@ -35,6 +35,12 @@ import {
   DECISAO_CLIENTE_LABEL,
 } from '../../../types/licitacao';
 import { clienteService } from '../../../services/clienteService';
+import {
+  VISOES_PAINEL,
+  licitacaoNaVisao,
+  visaoPainelDaUrl,
+  type VisaoPainel,
+} from '../../../utils/visaoPainel';
 import { limparCacheLicitacoesInternas } from '../../../hooks/useLicitacoesInternas';
 import { formatarDataCurta, formatarHora } from '../../../utils/eventosPainel';
 import { IconeBusca, IconeLapis, IconeLixeira, IconeOlho } from '../../../components/icones';
@@ -71,6 +77,9 @@ export function LicitacoesPage() {
   // 15/12/2026: filtro "Sem retorno do cliente" — liberadas, aguardando decisão, com o
   // prazo de retorno vencido e a sessão ainda por acontecer (para o analista cobrar).
   const [semRetornoFiltro, setSemRetornoFiltro] = useState(false);
+  // 21/12/2026: ?visao=ativas | prazos_vencidos | prazos_proximos | aguardando_decisao — vem dos
+  // quatro cartões da tela inicial e mostra exatamente as licitações que o cartão contou.
+  const visao: VisaoPainel | null = visaoPainelDaUrl(searchParams.get('visao'));
   const [carregando, setCarregando] = useState(true);
 
   const [modalAberto, setModalAberto] = useState(false);
@@ -102,7 +111,25 @@ export function LicitacoesPage() {
     if (carregandoPermissoes) return;
     setCarregando(true);
     let resultado;
-    if (semRetornoFiltro) {
+    if (visao) {
+      // Mesma base dos cartões (em andamento + liberadas ao cliente); filtra e pagina em memória.
+      const todas = await licitacaoService.listar({
+        busca,
+        status: statusFiltro,
+        clienteId: clienteFiltro || undefined,
+        page: 1,
+        pageSize: 1000,
+        ...restricaoDados,
+      });
+      const daVisao = todas.itens.filter((l) => licitacaoNaVisao(l, visao));
+      const inicio = (page - 1) * PAGE_SIZE;
+      resultado = {
+        itens: daVisao.slice(inicio, inicio + PAGE_SIZE),
+        total: daVisao.length,
+        page,
+        pageSize: PAGE_SIZE,
+      };
+    } else if (semRetornoFiltro) {
       // O prazo depende da regra de dias úteis (calculada na tela), então busca todas as
       // que aguardam decisão, filtra aqui e pagina em memória.
       const todas = await licitacaoService.listar({
@@ -151,7 +178,7 @@ export function LicitacoesPage() {
     } catch {
       setPendencias({});
     }
-  }, [busca, statusFiltro, clienteFiltro, semRetornoFiltro, page, carregandoPermissoes, restricaoDados]);
+  }, [busca, statusFiltro, clienteFiltro, semRetornoFiltro, visao, page, carregandoPermissoes, restricaoDados]);
 
   useEffect(() => {
     carregar();
@@ -410,8 +437,10 @@ export function LicitacoesPage() {
         pageSize: 10000,
         ...restricaoDados,
       });
+      // Se a lista veio de um cartão do painel, exporta só o que o cartão mostra.
+      const itensExportar = visao ? resultado.itens.filter((l) => licitacaoNaVisao(l, visao)) : resultado.itens;
 
-      const linhas = resultado.itens.map((licitacao) => {
+      const linhas = itensExportar.map((licitacao) => {
         const dataReferencia = licitacao.dataEfetivaLicitacao || licitacao.dataLicitacao;
         return {
           Pregão: licitacao.numeroPregao,
@@ -690,6 +719,26 @@ export function LicitacoesPage() {
           <option value="sem_retorno">Sem retorno do cliente (prazo vencido)</option>
         </select>
       </div>
+
+      {visao && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-forest/20 bg-forest-mist px-4 py-2.5 font-body text-sm text-forest-deep">
+          <span>
+            Filtro do painel: <strong>{VISOES_PAINEL[visao]}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const novos = new URLSearchParams(searchParams);
+              novos.delete('visao');
+              setPage(1);
+              setSearchParams(novos, { replace: true });
+            }}
+            className="font-semibold underline underline-offset-2 hover:text-forest"
+          >
+            Ver todas as licitações
+          </button>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-ink-soft/10 bg-white shadow-soft">
         {carregando && (

@@ -1,9 +1,8 @@
-import type { ClienteDadosEmpresa, ClienteStatus, PorteEmpresa, PortalClienteId, StatusPortalCliente } from '@/types/cliente'
+import type { ClienteDadosEmpresa, ClienteStatus, PorteEmpresa, PortalClienteId } from '@/types/cliente'
 import {
   SEGMENTOS_DISPONIVEIS,
   PORTE_EMPRESA_LABEL,
   PORTAIS_CLIENTE,
-  STATUS_PORTAL_CLIENTE_LABEL,
   normalizarPortais,
 } from '@/types/cliente'
 import { TextField } from '@/components/TextField'
@@ -25,8 +24,6 @@ const STATUS_OPTIONS = [
   { value: 'inativo', label: 'Inativo' },
 ]
 
-const STATUS_PORTAL_OPTIONS = Object.entries(STATUS_PORTAL_CLIENTE_LABEL).map(([value, label]) => ({ value, label }))
-
 const PORTE_OPTIONS = Object.entries(PORTE_EMPRESA_LABEL).map(([value, label]) => ({ value, label }))
 
 export function DadosEmpresaTab({
@@ -39,10 +36,10 @@ export function DadosEmpresaTab({
 }: DadosEmpresaTabProps) {
   const portais = normalizarPortais(empresa.portais)
 
-  // Marca o portal como Ativo/Inativo; vazio = "Não informado" (remove a marcação).
-  function alterarPortal(id: PortalClienteId, valor: string) {
+  // Marcado = o cliente tem cadastro ativo no portal (sim); desmarcado = não.
+  function alterarPortal(id: PortalClienteId, marcado: boolean) {
     const status = { ...portais.status }
-    if (valor === 'ativo' || valor === 'inativo') status[id] = valor as StatusPortalCliente
+    if (marcado) status[id] = 'ativo'
     else delete status[id]
     onChange({ portais: { ...portais, status } })
   }
@@ -116,31 +113,46 @@ export function DadosEmpresaTab({
         onChange={(e) => onChangeStatus(e.target.value as ClienteStatus)}
       />
 
-      {/* Portais de compras em que o cliente tem cadastro (18/12/2026). */}
+      {/* Portais de compras do cliente: marcado = sim (ativo); desmarcado = não. */}
       <div className="sm:col-span-2">
         <p className="font-body text-sm font-semibold text-forest-deep">Portais</p>
         <p className="mt-0.5 font-body text-xs text-ink-soft">
-          Informe se o cadastro do cliente em cada portal está ativo ou inativo. Deixe em &quot;Não informado&quot; o
-          que ainda não foi conferido.
+          Marque os portais em que o cliente tem cadastro ativo. O que ficar desmarcado é considerado &quot;não&quot;.
         </p>
       </div>
-      {PORTAIS_CLIENTE.map(({ id, rotulo }) => (
-        <SelectField
-          key={id}
-          label={rotulo}
-          value={portais.status[id] ?? ''}
-          placeholder="Não informado"
-          options={STATUS_PORTAL_OPTIONS}
-          onChange={(e) => alterarPortal(id, e.target.value)}
-        />
-      ))}
-      {/* Campo sempre aberto: o nome do "Outro / portal próprio" pode ser digitado a qualquer momento. */}
-      <TextField
-        label="Nome do outro portal / portal próprio"
-        value={portais.outroNome}
-        placeholder="Digite o nome do portal"
-        onChange={(e) => onChange({ portais: { ...portais, outroNome: e.target.value } })}
-      />
+      <div className="grid gap-x-4 gap-y-2.5 sm:col-span-2 sm:grid-cols-2">
+        {PORTAIS_CLIENTE.filter((p) => p.id !== 'outro').map(({ id, rotulo }) => (
+          <label key={id} className="flex cursor-pointer items-center gap-2.5 font-body text-sm text-ink">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-forest"
+              checked={portais.status[id] === 'ativo'}
+              onChange={(e) => alterarPortal(id, e.target.checked)}
+            />
+            {rotulo}
+          </label>
+        ))}
+      </div>
+      {/* Outro portal: o campo do nome só aparece quando a caixa está marcada. */}
+      <div className="flex flex-col gap-2 sm:col-span-2">
+        <label className="flex cursor-pointer items-center gap-2.5 font-body text-sm text-ink">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-forest"
+            checked={portais.status.outro === 'ativo'}
+            onChange={(e) => alterarPortal('outro', e.target.checked)}
+          />
+          Outro / portal próprio
+        </label>
+        {portais.status.outro === 'ativo' && (
+          <TextField
+            label="Nome do outro portal / portal próprio"
+            value={portais.outroNome}
+            placeholder="Digite o nome do portal"
+            onChange={(e) => onChange({ portais: { ...portais, outroNome: e.target.value } })}
+          />
+        )}
+      </div>
     </div>
   )
 }

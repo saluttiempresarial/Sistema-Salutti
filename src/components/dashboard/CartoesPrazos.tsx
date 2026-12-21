@@ -15,14 +15,15 @@ import type { Licitacao } from '@/types/licitacao'
 import type { AlertaAcaoDisputa } from '@/utils/acoesDisputa'
 import { classificarUrgenciaPrazo } from '@/utils/prazoUtils'
 import { CartaoResumo } from '@/components/dashboard/CartaoResumo'
+import { enderecoVisaoPainel } from '@/utils/visaoPainel'
 import { IconeAlerta, IconeCalendarioRelogio } from '@/components/icones'
 
 interface CartoesPrazosProps {
   licitacoes: Licitacao[]
   acoes: AlertaAcaoDisputa[]
   carregando: boolean
-  /** Tela para onde os cartões levam ao clicar. */
-  to: string
+  /** (Mantido por compatibilidade; os cartões agora levam à tela Licitações com a visão de cada um.) */
+  to?: string
 }
 
 // Legenda: a explicação do cartão, ou a divisão entre licitações e ações da disputa.
@@ -32,7 +33,7 @@ function legenda(explicacao: string, licitacoes: number, acoes: number): string 
   return licitacoes === 0 ? ac : `${licitacoes} ${licitacoes === 1 ? 'licitação' : 'licitações'} · ${ac}`
 }
 
-export function CartoesPrazos({ licitacoes, acoes, carregando, to }: CartoesPrazosProps) {
+export function CartoesPrazos({ licitacoes, acoes, carregando }: CartoesPrazosProps) {
   const { vencidas, proximas } = useMemo(() => {
     let v = 0
     let p = 0
@@ -55,7 +56,7 @@ export function CartoesPrazos({ licitacoes, acoes, carregando, to }: CartoesPraz
         legenda={legenda('o cliente não altera mais', vencidas, acoesVencidas)}
         icone={<IconeAlerta className="h-8 w-8" />}
         tom="vermelho"
-        to={to}
+        to={enderecoVisaoPainel('prazos_vencidos')}
       />
       <CartaoResumo
         titulo="Prazos próximos"
@@ -63,7 +64,7 @@ export function CartoesPrazos({ licitacoes, acoes, carregando, to }: CartoesPraz
         legenda={legenda('vencem até o próximo dia útil', proximas, acoesProximas)}
         icone={<IconeCalendarioRelogio className="h-8 w-8" />}
         tom="dourado"
-        to={to}
+        to={enderecoVisaoPainel('prazos_proximos')}
       />
     </>
   )
