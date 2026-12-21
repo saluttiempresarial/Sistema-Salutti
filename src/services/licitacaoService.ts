@@ -41,6 +41,9 @@ export interface FiltroLicitacoes {
   // 15/12/2026: só licitações já liberadas ao cliente que ainda aguardam a decisão dele
   // (base do filtro "Sem retorno do cliente"; o corte pelo prazo é feito na tela).
   aguardandoDecisao?: boolean
+  // 21/12/2026: oculta as licitações com status 'nao_participou' (lista principal de Licitações);
+  // elas só aparecem quando o filtro de status é "Não participou". Ignorado se `status` vier preenchido.
+  ocultarNaoParticipou?: boolean
   // Permissões granulares (ver src/hooks/usePermissoes.ts): quando informados,
   // restringe às licitações desses clientes OU explicitamente atribuídas.
   clienteIds?: string[]
@@ -465,7 +468,7 @@ function aplicarRestricaoPermissao<T extends { or: (filters: string) => T }>(
 
 export const licitacaoService = {
   async listar(filtro: FiltroLicitacoes = {}): Promise<ResultadoPaginado<Licitacao>> {
-    const { busca = '', status = '', page = 1, pageSize = 10, clienteIds, licitacaoIds, clienteId, aguardandoDecisao } = filtro
+    const { busca = '', status = '', page = 1, pageSize = 10, clienteIds, licitacaoIds, clienteId, aguardandoDecisao, ocultarNaoParticipou } = filtro
     const inicio = (page - 1) * pageSize
     const fim = inicio + pageSize - 1
 
@@ -478,6 +481,7 @@ export const licitacaoService = {
 
     if (clienteId) query = query.eq('cliente_id', clienteId)
     if (status) query = query.eq('status', status)
+    else if (ocultarNaoParticipou) query = query.neq('status', 'nao_participou')
     if (aguardandoDecisao) {
       query = query.eq('decisao_cliente', 'pendente').not('liberada_ao_cliente_em', 'is', null)
     }
