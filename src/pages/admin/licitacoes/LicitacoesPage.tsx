@@ -716,13 +716,13 @@ export function LicitacoesPage() {
           aria-label="Filtrar por status"
           className={`${controleClasse} sm:w-56`}
         >
-          <option value={STATUS_TODOS}>Todos os status</option>
-          <option value="">Sem os não participou (padrão)</option>
+          <option value="">Em andamento (padrão)</option>
           {Object.entries(STATUS_LICITACAO_LABEL).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
+          <option value={STATUS_TODOS}>Todos os status</option>
         </select>
         <select
           value={semRetornoFiltro ? 'sem_retorno' : ''}
