@@ -22,12 +22,14 @@ import {
   type SituacaoAnaliseCliente,
 } from '@/utils/licitacaoCalculos'
 
-type FiltroAnalise = SituacaoAnaliseCliente | 'todos'
+type FiltroAnalise = SituacaoAnaliseCliente | 'participou' | 'nao_participou' | 'todos'
 
 const OPCOES_FILTRO: { valor: FiltroAnalise; rotulo: string }[] = [
   { valor: 'pendente', rotulo: 'Pendente' },
   { valor: 'em_analise', rotulo: 'Em análise' },
   { valor: 'analisada', rotulo: 'Analisadas' },
+  { valor: 'participou', rotulo: 'Participou' },
+  { valor: 'nao_participou', rotulo: 'Não participou' },
   { valor: 'todos', rotulo: 'Todos' },
 ]
 
@@ -41,6 +43,23 @@ const TOM_DECISAO: Record<DecisaoCliente, TomEtiqueta> = {
   pendente: 'warning',
   participar: 'success',
   recusar: 'neutral',
+}
+
+/** Regra de cada botão do filtro (21/12/2026). "Participou" = o cliente confirmou participação;
+ *  "Não participou" = o cliente recusou ou a licitação já foi encerrada como "Não participou".
+ *  Pendente / Em análise / Analisadas seguem a regra de 09/11. Os botões são filtros, não
+ *  grupos exclusivos: uma licitação recusada conta em "Analisadas" e em "Não participou". */
+function passaNoFiltro(l: Licitacao, filtro: FiltroAnalise): boolean {
+  switch (filtro) {
+    case 'todos':
+      return true
+    case 'participou':
+      return l.decisaoCliente === 'participar'
+    case 'nao_participou':
+      return l.decisaoCliente === 'recusar' || l.status === 'nao_participou'
+    default:
+      return situacaoAnaliseCliente(l) === filtro
+  }
 }
 
 /** Ícone do olho: abre a proposta comercial (só quando o cliente decidiu participar). */
@@ -76,7 +95,7 @@ interface TabelaMinhasLicitacoesProps {
   limite?: number
   /** Quando há mais licitações que o limite, mostra este link ("Ver todas"). */
   linkVerTodas?: string
-  /** Mostra o filtro Pendente / Em análise / Analisadas / Todos (tela Licitações). */
+  /** Mostra o filtro Pendente / Em análise / Analisadas / Participou / Não participou / Todos (tela Licitações). */
   comFiltro?: boolean
 }
 
@@ -85,17 +104,38 @@ export function TabelaMinhasLicitacoes({ licitacoes, carregando, limite, linkVer
   const [filtro, setFiltro] = useState<FiltroAnalise>('todos')
 
   const contagens = useMemo(() => {
-    const c: Record<FiltroAnalise, number> = { pendente: 0, em_analise: 0, analisada: 0, todos: licitacoes.length }
+    // 22/12/2026: as recusadas / sem retorno ("Não participou") saem da lista principal e dos
+    // outros botões; só aparecem no botão "Não participou". "Todos" = as que seguem em andamento.
+    const c: Record<FiltroAnalise, number> = {
+      pendente: 0,
+      em_analise: 0,
+      analisada: 0,
+      participou: 0,
+      nao_participou: 0,
+      todos: 0,
+    }
     licitacoes.forEach((l) => {
+      if (passaNoFiltro(l, 'nao_participou')) {
+        c.nao_participou += 1
+        return
+      }
+      c.todos += 1
       c[situacaoAnaliseCliente(l)] += 1
+      if (passaNoFiltro(l, 'participou')) c.participou += 1
     })
     return c
   }, [licitacoes])
 
   // Ordenada pelo prazo interno mais próximo de vencer primeiro.
   const ordenadas = useMemo(() => {
+    // Lista principal: sem as "Não participou". Elas só aparecem no botão "Não participou".
+    const emAndamento = licitacoes.filter((l) => !passaNoFiltro(l, 'nao_participou'))
     const base =
-      comFiltro && filtro !== 'todos' ? licitacoes.filter((l) => situacaoAnaliseCliente(l) === filtro) : licitacoes
+      comFiltro && filtro === 'nao_participou'
+        ? licitacoes.filter((l) => passaNoFiltro(l, 'nao_participou'))
+        : comFiltro && filtro !== 'todos'
+        ? emAndamento.filter((l) => passaNoFiltro(l, filtro))
+        : emAndamento
     return [...base].sort((a, b) => {
       const prazoA = calcularPrazoInterno(a.dataEfetivaLicitacao || a.dataLicitacao).getTime()
       const prazoB = calcularPrazoInterno(b.dataEfetivaLicitacao || b.dataLicitacao).getTime()

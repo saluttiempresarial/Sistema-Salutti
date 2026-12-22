@@ -17,6 +17,7 @@
 
 import { supabase } from '@/lib/supabaseClient'
 import { limparNumeroPregao } from '@/utils/numeroPregao'
+import { limiteRetornoCliente } from '@/utils/licitacaoCalculos'
 import type { MotivoNaoParticipacao } from '@/types/motivoNaoParticipacao'
 import { fichaTecnicaVazia, normalizarFichaTecnica } from '@/types/licitacao'
 import type {
@@ -762,6 +763,47 @@ export const licitacaoService = {
       p_usuario: usuario,
     })
     if (error) throw new Error(error.message)
+  },
+
+  // 22/12/2026, a pedido do Márcio: o cliente que não retorna até o "Retorno até" é entendido
+  // como "não vai participar". Só o STATUS muda para "Não participou"; a decisão continua "sem
+  // retorno" (os indicadores seguem separando "sem resposta" de "recusou"). A atualização é
+  // condicionada à decisão ainda pendente e ao status ainda em andamento, para não atropelar
+  // um cliente que acabou de responder. Devolve os ids encerrados. Erros (ex.: sem permissão)
+  // são ignorados: a rotina tenta de novo na próxima abertura do sistema.
+  async encerrarSemRetorno(candidatas: Licitacao[]): Promise<string[]> {
+    const agora = Date.now()
+    const vencidas = candidatas.filter(
+      (l) =>
+        !!l.liberadaAoClienteEm &&
+        l.decisaoCliente === 'pendente' &&
+        l.status !== 'ganho' &&
+        l.status !== 'perdido' &&
+        l.status !== 'nao_participou' &&
+        limiteRetornoCliente(l).getTime() < agora
+    )
+    const encerradas: string[] = []
+    for (const l of vencidas) {
+      try {
+        const { data, error } = await supabase
+          .from('licitacoes')
+          .update({ status: 'nao_participou' })
+          .eq('id', l.id)
+          .eq('decisao_cliente', 'pendente')
+          .not('status', 'in', '(ganho,perdido,nao_participou)')
+          .select('id')
+        if (error || !data || data.length === 0) continue
+        await registrarHistorico(
+          l.id,
+          'Encerrada automaticamente: o cliente não retornou até o prazo (status "Não participou")',
+          'Sistema'
+        )
+        encerradas.push(l.id)
+      } catch {
+        // tenta de novo na próxima abertura
+      }
+    }
+    return encerradas
   },
 
   // Reabrir a decisão do cliente (20/10, a pedido do Márcio): anula uma recusa

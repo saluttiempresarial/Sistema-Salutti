@@ -6,6 +6,7 @@
 // (ex.: RelatoriosPage, Portal do Cliente, quando forem revisados).
 
 import { ItemLicitacao, Licitacao } from '@/types/licitacao';
+import { calcularPrazoInterno } from './prazoUtils';
 
 // Quantidade de DIAS ÚTEIS de antecedência (pula sábado e domingo), antes
 // da data da sessão, em que o Cliente ainda pode editar a Proposta
@@ -59,6 +60,22 @@ function calcularLimiteAbsoluto(dataSessao: Date): Date {
  *  liberação de prazo para o Cliente. */
 export function limiteAbsolutoProposta(dataSessaoIso: string): Date {
   return calcularLimiteAbsoluto(new Date(dataSessaoIso));
+}
+
+/** Até quando o cliente pode retornar (decidir participar ou não) — 15/12/2026. É o prazo
+ *  interno (regra de Configurações) ou, se houver liberação manual maior, a data liberada;
+ *  nunca além da trava absoluta (1 dia útil antes, 18h30). Mesma regra da coluna "Decisão do
+ *  cliente" da tela Licitações. */
+export function limiteRetornoCliente(licitacao: Licitacao): Date {
+  const dataRef = licitacao.dataEfetivaLicitacao || licitacao.dataLicitacao;
+  let limite = calcularPrazoInterno(dataRef);
+  if (licitacao.prazoPropostaLiberado && licitacao.prazoPropostaLiberadoAte) {
+    const liberadoAte = new Date(licitacao.prazoPropostaLiberadoAte);
+    if (liberadoAte.getTime() > limite.getTime()) limite = liberadoAte;
+  }
+  const absoluto = limiteAbsolutoProposta(dataRef);
+  if (limite.getTime() > absoluto.getTime()) limite = absoluto;
+  return limite;
 }
 
 /** true quando a Proposta Comercial já passou do limite absoluto (1 dia

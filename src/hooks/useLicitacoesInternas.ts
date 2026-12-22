@@ -80,9 +80,19 @@ export function useLicitacoesInternas() {
     setErro(false)
 
     Promise.all([buscarAtivas(chave, restricaoDados ?? {}), buscarNomesClientes()])
-      .then(([ativas, nomes]) => {
+      .then(async ([ativas, nomes]) => {
+        // 22/12/2026: quem não retornou até o prazo passa a "Não participou" (só o status).
+        // Roda quando alguém da equipe abre o sistema; as encerradas saem da lista de ativas.
+        let lista = ativas
+        if (podeAcessarModulo('licitacoes', 'editar')) {
+          const encerradas = await licitacaoService.encerrarSemRetorno(ativas)
+          if (encerradas.length > 0) {
+            limparCacheLicitacoesInternas()
+            lista = ativas.filter((l) => !encerradas.includes(l.id))
+          }
+        }
         if (!ativo) return
-        setLicitacoes(ativas)
+        setLicitacoes(lista)
         setNomesClientes(nomes)
         setCarregando(false)
       })
