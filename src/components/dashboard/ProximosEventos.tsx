@@ -20,7 +20,7 @@ import {
   type TomEtiqueta,
 } from '@/utils/eventosPainel'
 import { Etiqueta } from './Etiqueta'
-import { IconeAlerta, IconeCalendario, IconeMartelo, IconeRelogio, IconeSetaDireita } from '@/components/icones'
+import { IconeAlerta, IconeCalendario, IconeMartelo, IconeRelogio } from '@/components/icones'
 
 const COR_DATA: Record<TomEtiqueta, string> = {
   danger: 'border-red-400 bg-red-50 text-red-700',
@@ -44,7 +44,7 @@ interface ProximosEventosProps {
   limite?: number
   /** Endereço aberto ao clicar num evento. Padrão: proposta da licitação (Admin). */
   rotaLicitacao?: (licitacaoId: string) => string
-  /** Destino do link "Ver todos"; `null` esconde o link. Padrão: calendário do Admin. */
+  /** Não é mais usado: o link "Ver todos" foi retirado em 22/12/2026 (a pedido do Márcio). Mantido para não quebrar quem ainda o informa. */
   linkVerTodos?: string | null
   /** Nome do evento de prazo. Padrão: "Prazo interno". */
   rotuloPrazo?: string
@@ -58,7 +58,6 @@ export function ProximosEventos({
   carregando = false,
   limite = 6,
   rotaLicitacao = (id) => `/admin/licitacoes/${id}/proposta`,
-  linkVerTodos = '/admin/calendario',
   rotuloPrazo = 'Prazo interno',
   mostrarPrazo = false,
 }: ProximosEventosProps) {
@@ -75,17 +74,8 @@ export function ProximosEventos({
       <header className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <IconeCalendario className="h-6 w-6 text-forest" />
-          <h2 className="font-display text-xl font-semibold text-forest-deep">Licitações confirmadas</h2>
+          <h2 className="whitespace-nowrap font-display text-xl font-semibold text-forest-deep">Licitações confirmadas</h2>
         </div>
-        {linkVerTodos && (
-          <Link
-            to={linkVerTodos}
-            className="inline-flex items-center gap-1 font-body text-sm font-semibold text-forest hover:underline"
-          >
-            Ver todos
-            <IconeSetaDireita className="h-4 w-4" />
-          </Link>
-        )}
       </header>
 
       <div className="flex-1 space-y-3">
