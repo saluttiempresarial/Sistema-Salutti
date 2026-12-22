@@ -56,6 +56,9 @@ const STATUS_TONE: Record<StatusLicitacao, StatusTone> = {
   nao_participou: 'neutral',
 };
 
+// Valor do filtro de status que mostra todas as licitações, inclusive as "Não participou".
+const STATUS_TODOS = 'todos';
+
 const PAGE_SIZE = 8;
 
 export function LicitacoesPage() {
@@ -71,6 +74,8 @@ export function LicitacoesPage() {
   const buscaDaUrl = searchParams.get('busca');
   const [busca, setBusca] = useState(buscaDaUrl ?? '');
   const [statusFiltro, setStatusFiltro] = useState('');
+  // 22/12/2026: "" = lista padrão (sem as "Não participou"); STATUS_TODOS = realmente todos os status.
+  const statusConsulta = statusFiltro === STATUS_TODOS ? '' : statusFiltro;
   // 15/12/2026: filtro por cliente (carteira do analista). Também aceita ?cliente=ID
   // no endereço, para abrir a lista já filtrada a partir de outras telas.
   const clienteDaUrl = searchParams.get('cliente');
@@ -116,9 +121,9 @@ export function LicitacoesPage() {
       // Mesma base dos cartões (em andamento + liberadas ao cliente); filtra e pagina em memória.
       const todas = await licitacaoService.listar({
         busca,
-        status: statusFiltro,
+        status: statusConsulta,
         clienteId: clienteFiltro || undefined,
-        ocultarNaoParticipou: true,
+        ocultarNaoParticipou: statusFiltro !== STATUS_TODOS,
         page: 1,
         pageSize: 1000,
         ...restricaoDados,
@@ -136,9 +141,9 @@ export function LicitacoesPage() {
       // que aguardam decisão, filtra aqui e pagina em memória.
       const todas = await licitacaoService.listar({
         busca,
-        status: statusFiltro,
+        status: statusConsulta,
         clienteId: clienteFiltro || undefined,
-        ocultarNaoParticipou: true,
+        ocultarNaoParticipou: statusFiltro !== STATUS_TODOS,
         aguardandoDecisao: true,
         page: 1,
         pageSize: 1000,
@@ -159,9 +164,9 @@ export function LicitacoesPage() {
     } else {
       resultado = await licitacaoService.listar({
         busca,
-        status: statusFiltro,
+        status: statusConsulta,
         clienteId: clienteFiltro || undefined,
-        ocultarNaoParticipou: true,
+        ocultarNaoParticipou: statusFiltro !== STATUS_TODOS,
         page,
         pageSize: PAGE_SIZE,
         ...restricaoDados,
@@ -182,7 +187,7 @@ export function LicitacoesPage() {
     } catch {
       setPendencias({});
     }
-  }, [busca, statusFiltro, clienteFiltro, semRetornoFiltro, visao, page, carregandoPermissoes, restricaoDados]);
+  }, [busca, statusFiltro, statusConsulta, clienteFiltro, semRetornoFiltro, visao, page, carregandoPermissoes, restricaoDados]);
 
   useEffect(() => {
     carregar();
@@ -435,9 +440,9 @@ export function LicitacoesPage() {
     try {
       const resultado = await licitacaoService.listar({
         busca,
-        status: statusFiltro,
+        status: statusConsulta,
         clienteId: clienteFiltro || undefined,
-        ocultarNaoParticipou: true,
+        ocultarNaoParticipou: statusFiltro !== STATUS_TODOS,
         page: 1,
         pageSize: 10000,
         ...restricaoDados,
@@ -700,11 +705,19 @@ export function LicitacoesPage() {
           onChange={(e) => {
             setPage(1);
             setStatusFiltro(e.target.value);
+            // Escolher um status à mão sai do filtro vindo do painel (?visao=...): as duas
+            // regras juntas podiam dar lista vazia (ex.: "ativas" + "Não participou").
+            if (visao) {
+              const novos = new URLSearchParams(searchParams);
+              novos.delete('visao');
+              setSearchParams(novos, { replace: true });
+            }
           }}
           aria-label="Filtrar por status"
           className={`${controleClasse} sm:w-56`}
         >
-          <option value="">Todos os status</option>
+          <option value={STATUS_TODOS}>Todos os status</option>
+          <option value="">Sem os não participou (padrão)</option>
           {Object.entries(STATUS_LICITACAO_LABEL).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
