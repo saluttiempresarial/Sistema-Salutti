@@ -435,6 +435,23 @@ async function buscarHistorico(licitacaoId: string): Promise<HistoricoRow[]> {
   return (data as HistoricoRow[]) ?? []
 }
 
+/** 22/12/2026: para o CLIENTE, a licitação que ele não respondeu até o "Retorno até" já vale como
+ *  "Não participou", mesmo antes de a equipe abrir o sistema e o status ser gravado no banco.
+ *  Só muda o objeto devolvido (nada é gravado) e só quando a decisão continua pendente. */
+function comStatusSemRetorno(l: Licitacao): Licitacao {
+  if (
+    l.decisaoCliente === 'pendente' &&
+    !!l.liberadaAoClienteEm &&
+    l.status !== 'ganho' &&
+    l.status !== 'perdido' &&
+    l.status !== 'nao_participou' &&
+    limiteRetornoCliente(l).getTime() < Date.now()
+  ) {
+    return { ...l, status: 'nao_participou' }
+  }
+  return l
+}
+
 async function registrarHistorico(licitacaoId: string, descricao: string, usuario: string) {
   const { error } = await supabase.from('historico_acoes').insert({
     entidade_tipo: 'licitacao',
@@ -580,7 +597,7 @@ export const licitacaoService = {
       .order('criado_em', { ascending: false })
     if (error) throw new Error(error.message)
     const linhas = (data as LicitacaoRow[]) ?? []
-    return linhas.map((row) => paraLicitacao(row))
+    return linhas.map((row) => comStatusSemRetorno(paraLicitacao(row)))
   },
 
   // Igual a listarPorCliente, mas já com os itens (e a proposta do cliente em
@@ -615,7 +632,7 @@ export const licitacaoService = {
     itensRows.forEach((item) => {
       itensPorLicitacao.set(item.licitacao_id, [...(itensPorLicitacao.get(item.licitacao_id) ?? []), item])
     })
-    return rows.map((row) => paraLicitacao(row, [], itensPorLicitacao.get(row.id) ?? []))
+    return rows.map((row) => comStatusSemRetorno(paraLicitacao(row, [], itensPorLicitacao.get(row.id) ?? [])))
   },
 
   // Todas as licitações ainda em andamento (exclui 'ganho'/'perdido'/'nao_participou'), sem

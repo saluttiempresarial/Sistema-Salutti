@@ -64,7 +64,7 @@ export function InicioPage() {
   // Aguardando a decisão do cliente, com o prazo de resposta mais próximo primeiro.
   const aguardandoDecisao = useMemo(() => {
     return licitacoes
-      .filter((l) => l.decisaoCliente === 'pendente')
+      .filter((l) => l.decisaoCliente === 'pendente' && l.status !== 'nao_participou')
       .sort(
         (a, b) =>
           calcularPrazoInterno(a.dataEfetivaLicitacao || a.dataLicitacao).getTime() -
@@ -122,8 +122,8 @@ export function InicioPage() {
       <div className="mt-6 grid gap-4 md:grid-cols-3 md:gap-5">
         <CartaoResumo
           titulo="Licitações acompanhadas"
-          valor={String(licitacoes.length)}
-          legenda="no total"
+          valor={String(licitacoes.filter((l) => l.status !== 'nao_participou' && l.decisaoCliente !== 'recusar').length)}
+          legenda="sem contar as não participou"
           icone={<IconeDocumento className="h-7 w-7 sm:h-8 sm:w-8" />}
           tom="verde"
           to="/cliente/licitacoes"
