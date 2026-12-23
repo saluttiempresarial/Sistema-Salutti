@@ -80,9 +80,6 @@ export function LicitacoesPage() {
   // no endereço, para abrir a lista já filtrada a partir de outras telas.
   const clienteDaUrl = searchParams.get('cliente');
   const [clienteFiltro, setClienteFiltro] = useState(clienteDaUrl ?? '');
-  // 15/12/2026: filtro "Sem retorno do cliente" — liberadas, aguardando decisão, com o
-  // prazo de retorno vencido e a sessão ainda por acontecer (para o analista cobrar).
-  const [semRetornoFiltro, setSemRetornoFiltro] = useState(false);
   // 21/12/2026: ?visao=ativas | prazos_vencidos | prazos_proximos | aguardando_decisao — vem dos
   // quatro cartões da tela inicial e mostra exatamente as licitações que o cartão contou.
   const visao: VisaoPainel | null = visaoPainelDaUrl(searchParams.get('visao'));
@@ -136,31 +133,6 @@ export function LicitacoesPage() {
         page,
         pageSize: PAGE_SIZE,
       };
-    } else if (semRetornoFiltro) {
-      // O prazo depende da regra de dias úteis (calculada na tela), então busca todas as
-      // que aguardam decisão, filtra aqui e pagina em memória.
-      const todas = await licitacaoService.listar({
-        busca,
-        status: statusConsulta,
-        clienteId: clienteFiltro || undefined,
-        ocultarNaoParticipou: statusFiltro !== STATUS_TODOS,
-        aguardandoDecisao: true,
-        page: 1,
-        pageSize: 1000,
-        ...restricaoDados,
-      });
-      const agora = Date.now();
-      const semRetorno = todas.itens.filter((l) => {
-        const ref = l.dataEfetivaLicitacao || l.dataLicitacao;
-        return new Date(ref).getTime() > agora && classificarUrgenciaPrazo(ref) === 'vencido';
-      });
-      const inicio = (page - 1) * PAGE_SIZE;
-      resultado = {
-        itens: semRetorno.slice(inicio, inicio + PAGE_SIZE),
-        total: semRetorno.length,
-        page,
-        pageSize: PAGE_SIZE,
-      };
     } else {
       resultado = await licitacaoService.listar({
         busca,
@@ -187,7 +159,7 @@ export function LicitacoesPage() {
     } catch {
       setPendencias({});
     }
-  }, [busca, statusFiltro, statusConsulta, clienteFiltro, semRetornoFiltro, visao, page, carregandoPermissoes, restricaoDados]);
+  }, [busca, statusFiltro, statusConsulta, clienteFiltro, visao, page, carregandoPermissoes, restricaoDados]);
 
   useEffect(() => {
     carregar();
@@ -511,7 +483,7 @@ export function LicitacoesPage() {
         {pendencia && (
           <span
             title={textoPendencia(pendencia)}
-            className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            className={`mt-1 block w-fit max-w-[170px] rounded-xl px-2 py-0.5 text-[11px] font-semibold leading-snug ${
               pendencia.urgencia === 'normal' ? 'bg-brass-pale text-brass' : 'bg-red-50 text-red-700'
             }`}
           >
@@ -574,13 +546,15 @@ export function LicitacoesPage() {
           {DECISAO_CLIENTE_LABEL[licitacao.decisaoCliente]}
         </span>
         <span
-          className={`whitespace-nowrap text-sm font-medium ${
+          className={`text-sm font-medium ${
             semRetorno && passou ? 'font-semibold text-red-600' : 'text-ink-soft'
           }`}
           title="Data limite de retorno do cliente no sistema"
         >
-          Retorno até {formatarDataCurta(limiteRetorno)} {formatarHora(limiteRetorno)}
-          {semRetorno && passou && ' · ⚠ sem retorno'}
+          <span className="whitespace-nowrap">
+            Retorno até {formatarDataCurta(limiteRetorno)} {formatarHora(limiteRetorno)}
+          </span>
+          {semRetorno && passou && <span className="block whitespace-nowrap">⚠ sem retorno</span>}
         </span>
       </div>
     );
@@ -610,9 +584,9 @@ export function LicitacoesPage() {
 
   function blocoAcoes(licitacao: Licitacao) {
     const classe =
-      'inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-forest-mist hover:text-forest-deep';
+      'inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-forest-mist hover:text-forest-deep';
     return (
-      <div className="flex items-center justify-end gap-1">
+      <div className="flex items-center justify-end gap-0.5">
         <Link
           to={`/admin/licitacoes/${licitacao.id}/proposta`}
           title="Ver proposta"
@@ -637,7 +611,7 @@ export function LicitacoesPage() {
               onClick={() => setLicitacaoParaExcluir(licitacao)}
               title="Excluir licitação"
               aria-label={`Excluir a licitação ${licitacao.numeroPregao}`}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-600/80 transition-colors hover:bg-red-50 hover:text-red-700"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600/80 transition-colors hover:bg-red-50 hover:text-red-700"
             >
               <IconeLixeira className="h-[18px] w-[18px]" />
             </button>
@@ -724,18 +698,6 @@ export function LicitacoesPage() {
             </option>
           ))}
         </select>
-        <select
-          value={semRetornoFiltro ? 'sem_retorno' : ''}
-          onChange={(e) => {
-            setPage(1);
-            setSemRetornoFiltro(e.target.value === 'sem_retorno');
-          }}
-          aria-label="Filtrar por retorno do cliente"
-          className={`${controleClasse} sm:w-64`}
-        >
-          <option value="">Todos os retornos</option>
-          <option value="sem_retorno">Sem retorno do cliente (prazo vencido)</option>
-        </select>
       </div>
 
       {visao && (
@@ -774,41 +736,41 @@ export function LicitacoesPage() {
               <table className="w-full font-body text-sm">
                 <thead className="bg-paper-2/70 text-left font-mono text-[11px] uppercase tracking-wide text-ink-soft">
                   <tr>
-                    <th className="whitespace-nowrap px-3 py-3.5">Pregão</th>
-                    <th className="px-3 py-3.5">Órgão</th>
-                    <th className="px-3 py-3.5">Cliente</th>
-                    <th className="whitespace-nowrap px-3 py-3.5">Data da licitação</th>
-                    <th className="whitespace-nowrap px-3 py-3.5">Valor</th>
-                    <th className="whitespace-nowrap px-3 py-3.5">Status</th>
-                    <th className="whitespace-nowrap px-3 py-3.5">Decisão do cliente</th>
-                    <th className="whitespace-nowrap px-3 py-3.5">Itens</th>
-                    <th className="whitespace-nowrap px-3 py-3.5 text-right">Ações</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5">Pregão</th>
+                    <th className="px-2.5 py-3.5">Órgão</th>
+                    <th className="px-2.5 py-3.5">Cliente</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5">Data da licitação</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5">Valor</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5">Status</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5">Decisão do cliente</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5">Itens</th>
+                    <th className="whitespace-nowrap px-2.5 py-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-soft/10">
                   {itens.map((licitacao) => (
                     <tr key={licitacao.id} className="align-middle transition-colors hover:bg-paper-2/50">
                       {/* 21/12/2026: número do pregão em até 2 linhas (o texto completo fica no balão ao passar o mouse). */}
-                      <td className="min-w-[200px] max-w-[280px] px-3 py-4 font-semibold text-ink" title={licitacao.numeroPregao}>
+                      <td className="min-w-[170px] max-w-[260px] px-2.5 py-4 font-semibold text-ink" title={licitacao.numeroPregao}>
                         <p className="line-clamp-2 break-words">{licitacao.numeroPregao}</p>
                       </td>
-                      <td className="min-w-[130px] max-w-[240px] px-3 py-4" title={licitacao.orgao}>
+                      <td className="min-w-[150px] max-w-[240px] px-2.5 py-4" title={licitacao.orgao}>
                         <p className="line-clamp-2 text-ink">{licitacao.orgao}</p>
                         <p className="text-xs text-ink-soft">{nomeModalidade(licitacao)}</p>
                       </td>
-                      <td className="min-w-[120px] max-w-[200px] px-3 py-4 text-ink-soft" title={nomeCliente(licitacao.clienteId)}>
+                      <td className="min-w-[120px] max-w-[180px] px-2.5 py-4 text-ink-soft" title={nomeCliente(licitacao.clienteId)}>
                         <p className="line-clamp-2">{nomeCliente(licitacao.clienteId)}</p>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-4">{blocoData(licitacao)}</td>
-                      <td className="whitespace-nowrap px-3 py-4 text-ink-soft">
+                      <td className="whitespace-nowrap px-2.5 py-4">{blocoData(licitacao)}</td>
+                      <td className="whitespace-nowrap px-2.5 py-4 text-ink-soft">
                         {licitacao.valorTotalLicitacao != null ? formatarMoeda(licitacao.valorTotalLicitacao) : 'Sigiloso'}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-4">
+                      <td className="whitespace-nowrap px-2.5 py-4">
                         <StatusPill label={STATUS_LICITACAO_LABEL[licitacao.status]} tone={STATUS_TONE[licitacao.status]} />
                       </td>
-                      <td className="whitespace-nowrap px-3 py-4">{blocoDecisao(licitacao)}</td>
-                      <td className="min-w-[130px] px-3 py-4 text-ink-soft">{blocoItens(licitacao)}</td>
-                      <td className="whitespace-nowrap px-3 py-4">{blocoAcoes(licitacao)}</td>
+                      <td className="px-2.5 py-4">{blocoDecisao(licitacao)}</td>
+                      <td className="min-w-[100px] px-2.5 py-4 text-ink-soft">{blocoItens(licitacao)}</td>
+                      <td className="whitespace-nowrap px-2.5 py-4">{blocoAcoes(licitacao)}</td>
                     </tr>
                   ))}
                 </tbody>
